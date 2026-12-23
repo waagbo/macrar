@@ -80,7 +80,14 @@ Split archives, and locked or self-extracting ones, can be opened but not change
 
 ## Get MacRAR
 
-There's no ready-made download yet, so for now you build it yourself. You need a Mac with Apple silicon, macOS 14 or later, and Xcode.
+**[Download the latest version](https://github.com/waagbo/macrar/releases/latest)**, open the `.dmg`
+file and drag MacRAR to the Applications folder. You need a Mac with Apple silicon, and macOS 14 or
+later. The download is signed, and Apple has checked it for malware.
+
+To get the Finder menu, open MacRAR's settings and choose **Turn On…** under Finder. macOS leaves
+new Finder extensions off until you do.
+
+You can also build it yourself, with Xcode:
 
 ```bash
 git clone https://github.com/waagbo/macrar.git
@@ -88,9 +95,6 @@ cd macrar
 ./scripts/build-app.sh
 open build/MacRAR.app
 ```
-
-To get the Finder menu, open MacRAR's settings and choose **Turn On…** under Finder. macOS leaves
-new Finder extensions off until you do.
 
 ## Questions
 

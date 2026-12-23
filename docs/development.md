@@ -59,8 +59,8 @@ the build puts it in the app.
 check it (notarization), and attaches the approval to both the app and the image. It needs, once:
 
 1. A **Developer ID Application** certificate, made in Xcode › Settings › Accounts › Manage Certificates.
-2. A sign-in for Apple's notarization service, with an app-specific password from account.apple.com:
-   `xcrun notarytool store-credentials macrar`
+2. A sign-in for Apple's notarization service, saved with `xcrun notarytool store-credentials macrar`. It takes an
+   API key from App Store Connect › Users and Access › Integrations, or an app-specific password from account.apple.com.
 
 For each release:
 
