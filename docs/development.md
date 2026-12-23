@@ -5,13 +5,13 @@
     ./scripts/build-app.sh      # makes build/MacRAR.app
     swift test
 
-You need Xcode and macOS 14 or later. The app is signed for this Mac only. Giving it to other
-people needs a Developer ID signature and notarization.
+You need Xcode, macOS 14 or later, and a Mac with Apple silicon. Intel Macs aren't supported.
+This way, the app is signed for this Mac only.
 
 To compare with the official programs too, set `SEVENZIP` to 7-Zip's `7zz` and `STREAMTOOLS` to a
 folder with `zstd` and `lz4`.
 
-From a terminal, `pluginkit -e use -i local.macrar.FinderMenu` turns on the Finder menu.
+From a terminal, `pluginkit -e use -i com.waagbo.macrar.FinderMenu` turns on the Finder menu.
 
 `TestArchives` has split, damaged and password-protected archives to try things on. Its README lists them.
 
@@ -51,5 +51,22 @@ MacRAR follows [Semantic Versioning](https://semver.org). For an app, that means
 - **patch**: only fixes
 
 Until 1.0.0, a minor version may change things too. The version is written only in `VERSION`, and
-the build puts it in the app. For a new one, change that file and `CHANGELOG.md`, commit, and tag
-the commit `v` plus the version.
+the build puts it in the app.
+
+## Releases
+
+`scripts/release.sh` makes a disk image that opens on any Mac with Apple silicon: it signs the app, has Apple
+check it (notarization), and attaches the approval to both the app and the image. It needs, once:
+
+1. A **Developer ID Application** certificate, made in Xcode › Settings › Accounts › Manage Certificates.
+2. A sign-in for Apple's notarization service, with an app-specific password from account.apple.com:
+   `xcrun notarytool store-credentials macrar`
+
+For each release:
+
+1. Change `VERSION` and `CHANGELOG.md`, and commit.
+2. Tag the commit: `git tag -a v1.2.3 -m "MacRAR 1.2.3"`
+3. Run `./scripts/release.sh`. It ends with the commands that publish the result on GitHub.
+
+`./scripts/release.sh --unsigned` makes an image without any of that, only to see how it looks.
+`scripts/dmg-layout.swift` draws its background and places the icons.

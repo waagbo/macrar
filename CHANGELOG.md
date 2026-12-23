@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.3.1 (2026-12-23)
+
+- Search lists the files in a split archive once, not once for every part
+- The app's ID is now `com.waagbo.macrar`, so the Finder menu has to be turned on again
+
 ## 0.3.0 (2026-12-23)
 
 The first public version.

@@ -7,7 +7,7 @@
 	<key>CFBundleExecutable</key>
 	<string>FinderMenu</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.macrar.FinderMenu</string>
+	<string>com.waagbo.macrar.FinderMenu</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

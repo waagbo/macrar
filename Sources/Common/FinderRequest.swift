@@ -17,7 +17,7 @@ public struct FinderRequest: Codable, Equatable, Sendable {
     }
 
     public static let scheme = "macrar"
-    private static let type = NSPasteboard.PasteboardType("local.macrar.finder-request")
+    private static let type = NSPasteboard.PasteboardType("com.waagbo.macrar.finder-request")
 
     public var action: Action
     public var paths: [String]
@@ -48,5 +48,5 @@ public struct FinderRequest: Codable, Equatable, Sendable {
         return request
     }
 
-    private static func pasteboard(_ id: String) -> NSPasteboard { NSPasteboard(name: .init("local.macrar.finder." + id)) }
+    private static func pasteboard(_ id: String) -> NSPasteboard { NSPasteboard(name: .init("com.waagbo.macrar.finder." + id)) }
 }

@@ -488,6 +488,22 @@ private func expectSample(at root: URL) throws {
         #expect(try scratch.names(scratch.url).filter { $0.hasPrefix(".MacRAR") }.isEmpty)
     }
 
+    /// Every part opens the whole set, so a set must be searched only once.
+    @Test(arguments: [["Parts.7z.001", "Parts.7z.002", "Parts.7z.003"], ["Parts.part1.rar", "Parts.part2.rar", "Parts.part3.rar"],
+                      ["OldStyle.rar", "OldStyle.r00", "OldStyle.r01"]])
+    func searchReadsSplitArchivesOnce(parts: [String]) async throws {
+        guard unrarIsReady || parts[0].contains(".7z") else { return }
+        let scratch = try Scratch()
+        for name in parts { try FileManager.default.copyItem(at: testArchives.appendingPathComponent(name), to: scratch.url.appendingPathComponent(name)) }
+        let (stream, feed) = AsyncStream.makeStream(of: SearchHit.self)
+        let summary = try await ArchiveSearch.run(in: scratch.url, query: "notes.txt", insideArchives: true) { feed.yield($0) }
+        feed.finish()
+        var hits: [SearchHit] = []
+        for await hit in stream { hits.append(hit) }
+        #expect(hits.map(\.url.lastPathComponent) == [parts[0]] && hits.map(\.entryPath) == ["Holiday/notes.txt"])
+        #expect(summary.archivesRead == 1 && summary.unreadable.isEmpty)
+    }
+
     @Test func searchLooksInsideArchives() async throws {
         let scratch = try Scratch()
         let source = try scratch.sample()

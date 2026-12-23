@@ -80,7 +80,7 @@ Split archives, and locked or self-extracting ones, can be opened but not change
 
 ## Get MacRAR
 
-There's no ready-made download yet, so for now you build it yourself. You need macOS 14 or later and Xcode.
+There's no ready-made download yet, so for now you build it yourself. You need a Mac with Apple silicon, macOS 14 or later, and Xcode.
 
 ```bash
 git clone https://github.com/waagbo/macrar.git

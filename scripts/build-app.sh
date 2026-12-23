@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Builds build/MacRAR.app, signed to run on this Mac. Give a folder to build it there instead.
+# With SIGN_IDENTITY, it signs with that certificate. See release.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,9 +35,11 @@ swift scripts/make-icon.swift Design/logo.png "$OUT/AppIcon.iconset"
 iconutil -c icns "$OUT/AppIcon.iconset" -o "$NEW/Contents/Resources/AppIcon.icns"
 rm -rf "$OUT/AppIcon.iconset"
 plutil -lint -s "$NEW/Contents/Info.plist" "$MENU/Contents/Info.plist"
+SIGN=(--force --sign "${SIGN_IDENTITY:--}" --options runtime)
+[[ ${SIGN_IDENTITY:--} == - ]] || SIGN+=(--timestamp)
 # Finder only loads extensions that are sandboxed.
-codesign --force --sign - --options runtime --entitlements scripts/FinderMenu.entitlements "$MENU"
-codesign --force --sign - --options runtime "$NEW"
+codesign "${SIGN[@]}" --entitlements scripts/FinderMenu.entitlements "$MENU"
+codesign "${SIGN[@]}" "$NEW"
 codesign --verify --strict --deep "$NEW"
 rm -rf "$APP"
 mv "$NEW" "$APP"

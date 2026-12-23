@@ -36,6 +36,7 @@ public enum ArchiveSearch {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys),
                                                    options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        var searched: Set<URL> = []
         while let url = files?.nextObject() as? URL {
             try Task.checkCancellation()
             let info = try? url.resourceValues(forKeys: keys)
@@ -44,16 +45,19 @@ public enum ArchiveSearch {
                                 modified: info?.contentModificationDate))
             }
             guard insideArchives, info?.isRegularFile == true, Archive.hasArchiveName(url) else { continue }
+            // Any part of a split archive opens the whole set, so only the first one found is read.
+            let archive = Archive(url: url)
+            guard searched.insert(archive.url).inserted else { continue }
             do {
-                let listing = try await Archive(url: url).list()
+                let listing = try await archive.list()
                 summary.archivesRead += 1
                 for entry in listing.entries where matches(entry.name, query) {
-                    onHit(SearchHit(url: url, entryPath: entry.path, size: entry.size, modified: entry.modified))
+                    onHit(SearchHit(url: archive.url, entryPath: entry.path, size: entry.size, modified: entry.modified))
                 }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                summary.unreadable.append(url)
+                summary.unreadable.append(archive.url)
             }
         }
         return summary
