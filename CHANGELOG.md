@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.5.0 (2026-12-23)
+
+- Creates, recognizes and changes TorrentZip and Torrent7z archives, where the same files always give the same bytes
+- Packs large files as ZIP or TAR without using as much memory as the files are big
+- Won't convert an archive if two names in it differ only in capital letters and the disk can't have both. One of the files used to be lost.
+- Explains the warning macOS shows about `rar` before downloading it
+
 ## 0.4.0 (2026-12-23)
 
 - Opens every kind of RAR by itself, also with a password or in several parts. RARLAB's `rar` is only needed to create, change and repair them.

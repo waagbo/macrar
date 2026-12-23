@@ -55,8 +55,11 @@ enum SevenZipBackend {
                     checksum: info.hasChecksum ? String(format: "%08X", info.checksum) : nil)
             }
             let isEditable = sz_can_change(archive.handle) && !isSplit(url) && !isProgram
-            return ArchiveListing(entries: entries, formatName: "7z", traits: traits, comment: nil,
-                                  editFormat: isEditable ? .sevenZip : nil)
+            let mark = isEditable ? Torrent7zBackend.mark(of: url) : .none
+            if mark == .changed { traits.append("changed since Torrent7z") }
+            let format = mark == .intact ? ArchiveFormat.torrent7z : .sevenZip
+            return ArchiveListing(entries: entries, formatName: format.title, traits: traits, comment: nil,
+                                  editFormat: isEditable ? format : nil)
         }
     }
 
@@ -148,10 +151,13 @@ enum SevenZipBackend {
             let target = try FileHandle(forWritingTo: part(number))
             defer { try? target.close() }
             try source.seek(toOffset: UInt64(start))
-            while let data = try source.read(upToCount: 1 << 20), !data.isEmpty {
+            // What FileHandle reads is only freed when a pool ends.
+            while try autoreleasepool(invoking: {
                 try Task.checkCancellation()
+                guard let data = try source.read(upToCount: 1 << 20), !data.isEmpty else { return false }
                 try target.write(contentsOf: data)
-            }
+                return true
+            }) {}
             try source.truncate(atOffset: UInt64(start))
         }
         try FileManager.default.moveItem(at: url, to: part(1))
@@ -159,7 +165,7 @@ enum SevenZipBackend {
 }
 
 /// Set from the task that asked for the work, read by 7-Zip's threads.
-private final class StopFlag: Sendable {
+final class StopFlag: Sendable {
     private let value = OSAllocatedUnfairLock(initialState: false)
     var isSet: Bool { value.withLock { $0 } }
     func set() { value.withLock { $0 = true } }
@@ -167,14 +173,14 @@ private final class StopFlag: Sendable {
 
 /// Runs blocking work off the main thread. 7-Zip reports progress on threads of its own, where
 /// `Task.isCancelled` doesn't work, so cancelling also sets a flag.
-private func background<T: Sendable>(_ work: @escaping @Sendable (StopFlag) throws -> T) async throws -> T {
+func background<T: Sendable>(_ work: @escaping @Sendable (StopFlag) throws -> T) async throws -> T {
     let stop = StopFlag()
     let task = Task.detached(priority: .userInitiated) { try work(stop) }
     return try await withTaskCancellationHandler { try await task.value } onCancel: { stop.set(); task.cancel() }
 }
 
 /// Keeps C copies of strings alive for one call.
-private final class CStrings {
+final class CStrings {
     private var all: [UnsafeMutablePointer<CChar>] = []
     func add(_ text: String) -> UnsafePointer<CChar> {
         let copy = strdup(text)!

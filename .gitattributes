@@ -1,5 +1,6 @@
 # Kept byte for byte as in the original
 Sources/SevenZip/7zip/** -text linguist-vendored
+Sources/Torrent7z/lzma465/** -text linguist-vendored
 Sources/UnRAR/unrar/** -text linguist-vendored
 TestArchives/** -text
 TestArchives/README.md text

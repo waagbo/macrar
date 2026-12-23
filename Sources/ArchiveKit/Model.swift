@@ -46,7 +46,7 @@ public struct ArchiveListing: Sendable {
 
 /// Formats MacRAR can create.
 public enum ArchiveFormat: String, CaseIterable, Identifiable, Sendable {
-    case zip, rar, sevenZip, tarGzip, tarXz, tarBzip2, tar
+    case zip, rar, sevenZip, tarGzip, tarXz, tarBzip2, tar, torrentZip, torrent7z
 
     public var id: String { rawValue }
 
@@ -59,14 +59,16 @@ public enum ArchiveFormat: String, CaseIterable, Identifiable, Sendable {
         case .tarXz: "TAR + xz"
         case .tarBzip2: "TAR + bzip2"
         case .tar: "TAR"
+        case .torrentZip: "TorrentZip"
+        case .torrent7z: "Torrent7z"
         }
     }
 
     public var fileExtension: String {
         switch self {
-        case .zip: "zip"
+        case .zip, .torrentZip: "zip"
         case .rar: "rar"
-        case .sevenZip: "7z"
+        case .sevenZip, .torrent7z: "7z"
         case .tarGzip: "tar.gz"
         case .tarXz: "tar.xz"
         case .tarBzip2: "tar.bz2"
@@ -78,7 +80,14 @@ public enum ArchiveFormat: String, CaseIterable, Identifiable, Sendable {
     /// Whether file names can be encrypted too.
     public var canHideNames: Bool { self == .rar || self == .sevenZip }
     public var canSplit: Bool { self == .rar || self == .sevenZip }
-    public var supportsLevel: Bool { self != .tar }
+    public var supportsLevel: Bool { self != .tar && !isExact }
+    /// Whether the same files always give the same archive, byte for byte. That leaves nothing to choose, and no
+    /// room for dates, permissions and links.
+    public var isExact: Bool { self == .torrentZip || self == .torrent7z }
+    /// What to know before choosing it, or nil if there's nothing special.
+    public var note: String? {
+        isExact ? "The same files always give exactly the same archive. Dates and permissions aren’t kept, and links can’t be stored." : nil
+    }
 }
 
 public enum CompressionLevel: Int, CaseIterable, Identifiable, Sendable {

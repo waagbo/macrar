@@ -73,7 +73,7 @@ private func expectSample(at root: URL) throws {
 }
 
 @Suite struct RoundTrip {
-    @Test(arguments: ArchiveFormat.allCases.filter { $0 != .rar })
+    @Test(arguments: ArchiveFormat.allCases.filter { $0 != .rar && !$0.isExact })
     func createListTestExtract(format: ArchiveFormat) async throws {
         let scratch = try Scratch()
         let source = try scratch.sample()
@@ -638,7 +638,8 @@ private let testArchives = URL(fileURLWithPath: #filePath)
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
-        try input.fileHandleForWriting.write(contentsOf: Data(((password ?? "") + "\n").utf8))
+        // It may already be done if it didn't need a password. What counts is how it ends.
+        try? input.fileHandleForWriting.write(contentsOf: Data(((password ?? "") + "\n").utf8))
         try input.fileHandleForWriting.close()
         process.waitUntilExit()
         return process.terminationStatus == 0

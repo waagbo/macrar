@@ -49,9 +49,13 @@ let package = Package(
         .target(name: "SevenZip", exclude: ["README.md", "7zip/DOC"], cSettings: sevenZip, cxxSettings: sevenZipCxx),
         // RARLAB's UnRAR source, which only opens archives, with a small C interface on top.
         .target(name: "UnRAR", sources: ["bridge.cpp"] + unrarSources, cxxSettings: unrar),
+        // The LZMA encoder from 7-Zip 4.65, which Torrent7z needs. packer.c includes the original files.
+        .target(name: "Torrent7z", exclude: ["README.md", "lzma465"], sources: ["packer.c"],
+                cSettings: [.define("COMPRESS_MF_MT"), .headerSearchPath("threads"), .unsafeFlags(["-w", "-O2"])],
+                linkerSettings: [.linkedLibrary("z")]),
         // What the app, the engine and the Finder extension all need.
         .target(name: "Common"),
-        .target(name: "ArchiveKit", dependencies: ["CArchive", "SevenZip", "UnRAR", "Common"]),
+        .target(name: "ArchiveKit", dependencies: ["CArchive", "SevenZip", "Torrent7z", "UnRAR", "Common"]),
         .executableTarget(name: "MacRAR", dependencies: ["ArchiveKit", "Common"]),
         // The Finder menu. build-app.sh wraps it in an app extension.
         .executableTarget(name: "FinderMenu", dependencies: ["Common"], linkerSettings: [.linkedFramework("FinderSync")]),

@@ -114,7 +114,7 @@ struct SettingsView: View {
                     Button("Check Again") { Task { await RarStatus.shared.confirm() } }
                     Button(RarStatus.shared.tool == .missing ? "Install…" : "Get Newest Version…", action: installRar)
                 }
-            } header: { Text("RAR tool") } footer: {
+            } header: { Text("RAR Binaries") } footer: {
                 Text("The *rar* binary is shareware and licensed directly from *RARLAB*, and must therefore be installed separately.")
                     .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
             }

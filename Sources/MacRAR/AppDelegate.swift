@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func showRarInstaller(at step: RarInstallModel.Step = .offer) {
         if installer == nil {
             installer = show(RarInstallView(model: RarInstallModel(step: step)) { [weak self] in self?.installer?.close() },
-                             title: "RAR Tool", size: NSSize(width: 520, height: 400), isResizable: false)
+                             title: "RAR Binaries", size: NSSize(width: 520, height: 400), isResizable: false)
         }
         installer?.makeKeyAndOrderFront(nil)
     }

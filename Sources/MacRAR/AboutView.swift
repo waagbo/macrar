@@ -30,6 +30,7 @@ struct AboutView: View {
                 }
                 section("Credits") {
                     Text("7z support is built from the [7-Zip](https://7-zip.org) source by Igor Pavlov (GNU LGPL).")
+                    Text("Torrent7z archives are packed with the encoder from 7-Zip 4.65, also by Igor Pavlov (public domain).")
                     Text("RAR archives are opened with the [UnRAR](https://www.rarlab.com/rar_add.htm) source by Alexander Roshal (UnRAR licence).")
                     Text("They are created with the rar tool by [RARLAB](https://www.rarlab.com), installed separately.")
                 }

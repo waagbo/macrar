@@ -44,7 +44,7 @@ final class StreamFile {
 
     static let cutShort = ArchiveError.damaged("The file ends too early.")
 
-    func some(_ limit: Int) throws -> Data { try handle.read(upToCount: limit) ?? Data() }
+    func some(_ limit: Int) throws -> Data { try autoreleasepool { try handle.read(upToCount: limit) ?? Data() } }
 
     func bytes(_ count: Int) throws -> [UInt8] {
         let data = try some(count)

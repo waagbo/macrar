@@ -221,7 +221,7 @@ final class LibArchiveWriter {
             }
             // bzip2 has no level 0.
             if format != .tar { options.append("compression-level=\(format == .tarBzip2 ? max(1, number) : number)") }
-        case .rar, .sevenZip:
+        case .rar, .sevenZip, .torrentZip, .torrent7z:
             // These have their own backends.
             archive_write_free(handle)
             isClosed = true
@@ -303,8 +303,11 @@ enum LibArchiveBackend {
         }
         // Changing one would throw away the program in front of the archive.
         let isProgram = SelfExtractor.kind(of: url) != nil
-        return ArchiveListing(entries: entries, formatName: reader.formatName, traits: isProgram ? ["SFX"] : [], comment: nil,
-                              editFormat: isProgram ? nil : reader.editFormat)
+        let mark = reader.editFormat == .zip && !isProgram ? TorrentZip.mark(of: url) : .none
+        let isExact = mark == .intact
+        return ArchiveListing(entries: entries, formatName: isExact ? ArchiveFormat.torrentZip.title : reader.formatName,
+                              traits: isProgram ? ["SFX"] : mark == .changed ? ["changed since TorrentZip"] : [], comment: nil,
+                              editFormat: isProgram ? nil : isExact ? .torrentZip : reader.editFormat)
     }
 
     static func test(_ url: URL, password: String?, progress: ProgressHandler) throws {
@@ -364,13 +367,7 @@ enum LibArchiveBackend {
         for disk in items {
             try Task.checkCancellation()
             try writer.add(.init(path: disk.path, mode: disk.mode, size: disk.size, modified: disk.modified, symlink: disk.symlink)) { write in
-                let file = try FileHandle(forReadingFrom: disk.url)
-                defer { try? file.close() }
-                while let data = try file.read(upToCount: blockSize), !data.isEmpty {
-                    try Task.checkCancellation()
-                    try data.withUnsafeBytes { try write($0) }
-                    progress(Int64(data.count))
-                }
+                try disk.read { try write($0); progress(Int64($0.count)) }
             }
         }
     }

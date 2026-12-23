@@ -163,6 +163,8 @@ public struct Archive: Sendable {
                 try FileManager.default.copyItem(at: url, to: copy)
                 try await RarBackend.add(sources, to: copy, switches: rarSwitches(listing),
                                          password: password, progress: progress)
+            } else if format.isExact {
+                try await rebuild(listing, as: format, at: copy, removing: [], adding: sources, under: folder, progress: progress)
             } else if format == .sevenZip {
                 try await SevenZipBackend.rewrite(url, to: copy, password: password, removing: [], adding: sources,
                                                   under: folder, progress: progress)
@@ -189,6 +191,8 @@ public struct Archive: Sendable {
                 }
                 try FileManager.default.copyItem(at: url, to: copy)
                 try await RarBackend.delete(doomed, from: copy, password: password, progress: progress)
+            } else if format.isExact {
+                try await rebuild(listing, as: format, at: copy, removing: doomed, adding: [], under: "", progress: progress)
             } else if format == .sevenZip {
                 try await SevenZipBackend.rewrite(url, to: copy, password: password, removing: doomed, adding: [],
                                                   under: "", progress: progress)
@@ -198,6 +202,49 @@ public struct Archive: Sendable {
                                                   adding: [], under: "", totalSize: listing.totalSize,
                                                   progress: progress)
                 }
+            }
+        }
+    }
+
+    /// Makes a changed copy of an archive whose bytes follow from its contents, so everything is packed again.
+    private func rebuild(_ listing: ArchiveListing, as format: ArchiveFormat, at output: URL, removing: Set<String>,
+                         adding sources: [URL], under folder: String, progress: @escaping ProgressHandler) async throws {
+        let added = try DiskItem.scan(sources, under: folder)
+        let gone = removing.union(added.map(\.path))
+        let staging = try Staging(near: output.deletingLastPathComponent())
+        defer { staging.remove() }
+        let report = try await extractAll(listing, to: staging.url) { progress($0 / 4) }
+        guard report.skippedUnsafe.isEmpty else {
+            throw ArchiveError.unsupported("Some items in “\(url.lastPathComponent)” point outside the archive, so changing it would lose them.")
+        }
+        let kept = listing.entries.filter { !gone.contains($0.path) }.map {
+            DiskItem(url: staging.url.appendingPathComponent($0.path), path: $0.path,
+                     mode: $0.kind == .folder ? S_IFDIR : S_IFREG, size: $0.size ?? 0, modified: 0)
+        }
+        try await Self.write(kept + added, as: format, at: output) { progress(0.25 + $0 * 3 / 4) }
+    }
+
+    /// Extracts everything to an empty folder, or stops if two names would be one there.
+    private func extractAll(_ listing: ArchiveListing, to folder: URL, progress: @escaping ProgressHandler) async throws -> ExtractReport {
+        let isSensitive = try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]).volumeSupportsCaseSensitiveNames
+        if isSensitive != true {
+            var names: [String: String] = [:]
+            for path in listing.entries.lazy.filter({ $0.kind != .folder }).map(\.path) {
+                let other = names.updateValue(path, forKey: path.precomposedStringWithCanonicalMapping.lowercased())
+                if let other, other != path {
+                    throw ArchiveError.unsupported("“\(other)” and “\(path)” only differ in capital letters, and this disk can’t have both.")
+                }
+            }
+        }
+        return try await extract(listing: listing, to: folder, folderPolicy: .never, progress: progress)
+    }
+
+    private static func write(_ items: [DiskItem], as format: ArchiveFormat, at output: URL, progress: @escaping ProgressHandler) async throws {
+        try await background { stop in
+            if format == .torrentZip {
+                try TorrentZip.create(items, at: output, progress: progress)
+            } else {
+                try Torrent7zBackend.create(items, at: output, stop: stop, progress: progress)
             }
         }
     }
@@ -242,7 +289,9 @@ public struct Archive: Sendable {
             try await RarBackend.create(request, in: staging.url, progress: progress)
         } else {
             let output = staging.url.appendingPathComponent(request.destination.lastPathComponent)
-            if request.format == .sevenZip {
+            if request.format.isExact {
+                try await write(DiskItem.scan(request.sources, under: ""), as: request.format, at: output, progress: progress)
+            } else if request.format == .sevenZip {
                 try await SevenZipBackend.create(request, at: output, progress: progress)
             } else {
                 try await background { try LibArchiveBackend.create(request, at: output, progress: progress) }
@@ -276,7 +325,7 @@ public struct Archive: Sendable {
         let listing = try await list()
         let staging = try Staging(near: request.destination.deletingLastPathComponent())
         defer { staging.remove() }
-        let report = try await extract(listing: listing, to: staging.url, folderPolicy: .never) { progress($0 / 2) }
+        let report = try await extractAll(listing, to: staging.url) { progress($0 / 2) }
         guard report.skippedUnsafe.isEmpty else {
             throw ArchiveError.unsupported("Some items in “\(url.lastPathComponent)” point outside the archive, so converting it would lose them.")
         }

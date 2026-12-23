@@ -49,7 +49,7 @@ final class RarInstallModel {
     init(step: Step = .offer) { self.step = step }
 
     func download() {
-        step = .working("Downloading from rarlab.com…")
+        step = .working("Downloading the *rar* binary from RARLAB.")
         run { .licence(try await RarInstaller.download(try await RarInstaller.findPackage())) }
     }
 
@@ -112,10 +112,11 @@ struct RarInstallView: View {
             title("Download *rar* from *RARLAB*?")
             Text("MacRAR opens RAR archives by itself. Creating, changing and repairing them does however require the official *rar* binary, which the licence prevents MacRAR from including directly.")
             Text("*rar* is trial software. Just like WinRAR, you are expected to register it if you use it for more than 40 days.").foregroundStyle(.secondary)
+            Text("*RARLAB* provides unsigned binaries. As a result, macOS will issue a warning. Make sure that you choose *Done* to keep the file from being deleted.")
             Text("Do you want to download and install *rar* from rarlab.com?")
         case .working(let what):
-            title("RARLAB’s “rar” tool")
-            ProgressView(what).frame(maxWidth: .infinity, maxHeight: .infinity)
+            title("RAR Binaries")
+            ProgressView { Text(LocalizedStringKey(what)) }.frame(maxWidth: .infinity, maxHeight: .infinity)
         case .licence(let download):
             title("RAR \(download.version) licence")
             ScrollView {

@@ -67,6 +67,7 @@ Find a file even if you don't remember which archive it's in.
 | ZIP | ✓ | ✓ | ✓ | ✓ |
 | 7z | ✓ | ✓ | ✓ | ✓ |
 | RAR | ✓ | ✓ * | ✓ * | ✓ |
+| [TorrentZip and Torrent7z](#what-are-torrentzip-and-torrent7z) | ✓ | ✓ | ✓ | |
 | TAR, also with gzip, bzip2 or xz | ✓ | ✓ | ✓ | |
 | TAR with Zstandard, LZ4, LZMA, lzip or compress | ✓ | | | |
 | Single `.gz` `.bz2` `.xz` `.zst` `.lz4` `.lzma` `.Z` files | ✓ | | | |
@@ -117,6 +118,15 @@ developer. If you already have it from Homebrew, MacRAR uses that.
 
 `rar` is trial software: its licence asks you to buy it after 40 days.
 
+### What are TorrentZip and Torrent7z?
+
+Ordinary ZIP and 7z archives of the same files are rarely identical: dates, order and settings differ. These two leave
+nothing to chance, so everyone who packs the same files gets the same archive, byte for byte. Collections shared by
+checksum rely on that. Any app that opens ZIP or 7z opens them too.
+
+Dates and permissions aren't kept, and links can't be stored. If you add or delete something, MacRAR packs the
+archive again so it stays a proper TorrentZip or Torrent7z. A large Torrent7z can take about 1 GB of memory to make.
+
 ### Is it safe with my files?
 
 - Changes are made on a copy, which replaces the archive only if everything worked.
@@ -146,6 +156,8 @@ License, or (at your option) any later version. It comes without any warranty. S
 
 7z and Zstandard support is built from the [7-Zip](https://7-zip.org) source by Igor Pavlov, which keeps
 [its own licences](Sources/SevenZip/7zip/DOC/License.txt).
+
+Torrent7z archives are packed with the encoder from 7-Zip 4.65, also by Igor Pavlov, which is in the public domain.
 
 RAR archives are opened with the [UnRAR](https://www.rarlab.com/rar_add.htm) source by Alexander Roshal, which keeps
 [its own licence](Sources/UnRAR/unrar/license.txt). It's free to use, but not to make a program that creates RARs.

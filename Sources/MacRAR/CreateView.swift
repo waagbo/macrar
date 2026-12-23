@@ -114,6 +114,7 @@ struct CreateView: View {
                     Picker("Format", selection: $model.format) {
                         ForEach(ArchiveFormat.allCases) { Text($0.title).tag($0) }
                     }
+                    if let note = model.format.note { Text(note).font(.callout).foregroundStyle(.secondary) }
                     if model.format.supportsLevel {
                         Picker("Compression", selection: $model.level) {
                             ForEach(CompressionLevel.allCases) { Text($0.title).tag($0) }

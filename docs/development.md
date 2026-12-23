@@ -9,7 +9,9 @@ You need Xcode, macOS 14 or later, and a Mac with Apple silicon. Intel Macs aren
 This way, the app is signed for this Mac only.
 
 To compare with the official programs too, set `SEVENZIP` to 7-Zip's `7zz` and `STREAMTOOLS` to a
-folder with `zstd` and `lz4`.
+folder with `zstd` and `lz4`. For TorrentZip and Torrent7z, set `TORRENTZIP` and `TORRENT7Z` to copies of
+[trrntzip](https://github.com/0-wiz-0/trrntzip) and [torrent7z](https://github.com/BubblesInTheTub/torrent7z), which come
+with archives made by the original programs.
 
 From a terminal, `pluginkit -e use -i com.waagbo.macrar.FinderMenu` turns on the Finder menu.
 
@@ -21,6 +23,7 @@ From a terminal, `pluginkit -e use -i com.waagbo.macrar.FinderMenu` turns on the
 - `docs`: this page and the README's pictures, which show made-up files
 - `Sources/CArchive`: declarations for the libarchive that ships with macOS
 - `Sources/SevenZip`: 7-Zip's 7z engine and Zstandard decoder, unchanged, and a small bridge to them
+- `Sources/Torrent7z`: the encoder from 7-Zip 4.65, unchanged, and what Torrent7z needs around it
 - `Sources/UnRAR`: RARLAB's UnRAR source, unchanged, and a small bridge to it
 - `Sources/ArchiveKit`: listing, extracting, creating, changing, converting and searching archives
 - `Sources/Common`: what the app and the Finder menu share
@@ -36,6 +39,23 @@ From a terminal, `pluginkit -e use -i com.waagbo.macrar.FinderMenu` turns on the
   carries them too.
 - **LZ4**: MacRAR's own code, `Sources/ArchiveKit/LZ4.swift`
 - **Everything else**: the libarchive in macOS, limited to what it has built in, so it never starts other programs
+
+## TorrentZip and Torrent7z
+
+Both are written by MacRAR's own code, `TorrentZip.swift` and `Torrent7z.swift` in `Sources/ArchiveKit`, because the
+originals are only under the GNU GPL. What makes the bytes come out the same:
+
+- **TorrentZip** follows [trrntzip](https://github.com/0-wiz-0/trrntzip): names sorted with A–Z in lower case, fixed dates and header
+  fields, zlib's highest level, and a comment with the checksum of the directory. trrntzip copies names as they are. MacRAR
+  has to choose, and does what [RomVault describes](https://wiki.romvault.com/doku.php?id=torrentzip): the DOS code page
+  if it has all the characters, otherwise UTF-8 and the flag for it. zlib is the one in macOS, which gave the same bytes as zlib 1.3.1 on
+  every file tried. A test notices if that changes.
+- **Torrent7z** follows the original for Windows, version 0.9.2beta: the encoder from 7-Zip 4.65 with two threads and fixed settings,
+  that version's way of sorting and grouping files, a filter for `.exe`, `.dll`, `.ocx`, `.sfx` and `.sys`, and a
+  signature at the end. The Linux version doesn't use the filter, so its archives with such files are different.
+
+The tests compare with archives the originals made. There are few of those for Torrent7z, and none with more than one file with something in it.
+The order of files, and capital letters outside A–Z, are therefore only checked against the original's source code.
 
 ## RARLAB's `rar`
 

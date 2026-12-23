@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 Vidar Waagbø
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// 7-Zip 26.06 in ../SevenZip has functions with the same names as 4.65, so these get other ones.
+#ifndef MACRAR_NAMES_H
+#define MACRAR_NAMES_H
+
+#define Bt3Zip_MatchFinder_GetMatches t7_Bt3Zip_MatchFinder_GetMatches
+#define Bt3Zip_MatchFinder_Skip t7_Bt3Zip_MatchFinder_Skip
+#define BtFillBlock t7_BtFillBlock
+#define BtGetMatches t7_BtGetMatches
+#define BtThreadFunc t7_BtThreadFunc
+#define GetMatchesSpec1 t7_GetMatchesSpec1
+#define HashThreadFunc t7_HashThreadFunc
+#define Hc3Zip_MatchFinder_GetMatches t7_Hc3Zip_MatchFinder_GetMatches
+#define Hc3Zip_MatchFinder_Skip t7_Hc3Zip_MatchFinder_Skip
+#define LzmaEncProps_GetDictSize t7_LzmaEncProps_GetDictSize
+#define LzmaEncProps_Init t7_LzmaEncProps_Init
+#define LzmaEncProps_Normalize t7_LzmaEncProps_Normalize
+#define LzmaEnc_CodeOneMemBlock t7_LzmaEnc_CodeOneMemBlock
+#define LzmaEnc_Construct t7_LzmaEnc_Construct
+#define LzmaEnc_Create t7_LzmaEnc_Create
+#define LzmaEnc_Destroy t7_LzmaEnc_Destroy
+#define LzmaEnc_Destruct t7_LzmaEnc_Destruct
+#define LzmaEnc_Encode t7_LzmaEnc_Encode
+#define LzmaEnc_FastPosInit t7_LzmaEnc_FastPosInit
+#define LzmaEnc_Finish t7_LzmaEnc_Finish
+#define LzmaEnc_FreeLits t7_LzmaEnc_FreeLits
+#define LzmaEnc_GetCurBuf t7_LzmaEnc_GetCurBuf
+#define LzmaEnc_GetNumAvailableBytes t7_LzmaEnc_GetNumAvailableBytes
+#define LzmaEnc_Init t7_LzmaEnc_Init
+#define LzmaEnc_InitPriceTables t7_LzmaEnc_InitPriceTables
+#define LzmaEnc_InitPrices t7_LzmaEnc_InitPrices
+#define LzmaEnc_MemEncode t7_LzmaEnc_MemEncode
+#define LzmaEnc_MemPrepare t7_LzmaEnc_MemPrepare
+#define LzmaEnc_PrepareForLzma2 t7_LzmaEnc_PrepareForLzma2
+#define LzmaEnc_RestoreState t7_LzmaEnc_RestoreState
+#define LzmaEnc_SaveState t7_LzmaEnc_SaveState
+#define LzmaEnc_SetProps t7_LzmaEnc_SetProps
+#define LzmaEnc_WriteProperties t7_LzmaEnc_WriteProperties
+#define LzmaEncode t7_LzmaEncode
+#define MatchFinderMt0_Skip t7_MatchFinderMt0_Skip
+#define MatchFinderMt2_GetMatches t7_MatchFinderMt2_GetMatches
+#define MatchFinderMt2_Skip t7_MatchFinderMt2_Skip
+#define MatchFinderMt3_Skip t7_MatchFinderMt3_Skip
+#define MatchFinderMt_Construct t7_MatchFinderMt_Construct
+#define MatchFinderMt_Create t7_MatchFinderMt_Create
+#define MatchFinderMt_CreateVTable t7_MatchFinderMt_CreateVTable
+#define MatchFinderMt_Destruct t7_MatchFinderMt_Destruct
+#define MatchFinderMt_FreeMem t7_MatchFinderMt_FreeMem
+#define MatchFinderMt_GetIndexByte t7_MatchFinderMt_GetIndexByte
+#define MatchFinderMt_GetMatches t7_MatchFinderMt_GetMatches
+#define MatchFinderMt_GetNextBlock_Bt t7_MatchFinderMt_GetNextBlock_Bt
+#define MatchFinderMt_GetNextBlock_Hash t7_MatchFinderMt_GetNextBlock_Hash
+#define MatchFinderMt_GetNumAvailableBytes t7_MatchFinderMt_GetNumAvailableBytes
+#define MatchFinderMt_GetPointerToCurrentPos t7_MatchFinderMt_GetPointerToCurrentPos
+#define MatchFinderMt_Init t7_MatchFinderMt_Init
+#define MatchFinderMt_Normalize t7_MatchFinderMt_Normalize
+#define MatchFinderMt_ReleaseStream t7_MatchFinderMt_ReleaseStream
+#define MatchFinder_Construct t7_MatchFinder_Construct
+#define MatchFinder_Create t7_MatchFinder_Create
+#define MatchFinder_CreateVTable t7_MatchFinder_CreateVTable
+#define MatchFinder_Free t7_MatchFinder_Free
+#define MatchFinder_GetIndexByte t7_MatchFinder_GetIndexByte
+#define MatchFinder_GetNumAvailableBytes t7_MatchFinder_GetNumAvailableBytes
+#define MatchFinder_GetPointerToCurrentPos t7_MatchFinder_GetPointerToCurrentPos
+#define MatchFinder_Init t7_MatchFinder_Init
+#define MatchFinder_MoveBlock t7_MatchFinder_MoveBlock
+#define MatchFinder_NeedMove t7_MatchFinder_NeedMove
+#define MatchFinder_Normalize3 t7_MatchFinder_Normalize3
+#define MatchFinder_ReadIfRequired t7_MatchFinder_ReadIfRequired
+#define MatchFinder_ReduceOffsets t7_MatchFinder_ReduceOffsets
+#define MixMatches2 t7_MixMatches2
+#define MixMatches3 t7_MixMatches3
+#define MtSync_Construct t7_MtSync_Construct
+#define MtSync_Destruct t7_MtSync_Destruct
+#define MtSync_GetNextBlock t7_MtSync_GetNextBlock
+#define MtSync_Init t7_MtSync_Init
+#define MtSync_StopWriting t7_MtSync_StopWriting
+
+#endif

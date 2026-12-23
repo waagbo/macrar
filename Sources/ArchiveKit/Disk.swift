@@ -43,6 +43,29 @@ struct DiskItem {
         }
         return found
     }
+
+    /// Hands the file's contents to `body` in pieces, all in the same memory. What FileHandle reads in a loop isn't
+    /// freed until the loop is over. Throws if the size isn't what it was.
+    func read(_ body: (UnsafeRawBufferPointer) throws -> Void) throws {
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+        guard descriptor >= 0 else { throw readError }
+        defer { close(descriptor) }
+        let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 1 << 18, alignment: 16)
+        defer { buffer.deallocate() }
+        var total: Int64 = 0
+        while true {
+            try Task.checkCancellation()
+            let count = Darwin.read(descriptor, buffer.baseAddress, buffer.count)
+            if count < 0, errno == EINTR { continue }
+            guard count >= 0 else { throw readError }
+            total += Int64(count)
+            guard count > 0, total <= size else { break }
+            try body(UnsafeRawBufferPointer(rebasing: buffer[..<count]))
+        }
+        guard total == size else { throw ArchiveError.failed("“\(path)” changed while it was being added. Try again.") }
+    }
+
+    private var readError: ArchiveError { .failed("“\(path)” couldn’t be read: \(String(cString: strerror(errno))).") }
 }
 
 /// Puts archive entries on disk without letting any of them land outside `root`, an empty folder
