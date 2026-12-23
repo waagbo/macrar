@@ -1,0 +1,20 @@
+.DS_Store
+.build/
+.swiftpm/
+build/
+xcuserdata/
+.claude/settings.local.json
+
+# RARLAB's programs can't be redistributed
+*.exe
+/rar
+/unrar
+
+# Signing keys
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+
+# Logo drafts
+Design/earlier/

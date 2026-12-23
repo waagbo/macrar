@@ -1,0 +1,4 @@
+# Kept byte for byte as in the original
+Sources/SevenZip/7zip/** -text linguist-vendored
+TestArchives/** -text
+TestArchives/README.md text
