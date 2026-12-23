@@ -94,3 +94,4 @@ shasum -a 256 "$DMG" | cut -d' ' -f1
 echo "To publish it:"
 echo "  git push origin main v$VERSION"
 echo "  gh release create v$VERSION \"$DMG\" --verify-tag --title \"MacRAR $VERSION\" --notes-file \"$OUT/notes.md\""
+echo "  scripts/update-tap.sh"

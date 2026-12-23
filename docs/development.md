@@ -66,7 +66,8 @@ For each release:
 
 1. Change `VERSION` and `CHANGELOG.md`, and commit.
 2. Tag the commit: `git tag -a v1.2.3 -m "MacRAR 1.2.3"`
-3. Run `./scripts/release.sh`. It ends with the commands that publish the result on GitHub.
+3. Run `./scripts/release.sh`. It ends with the commands that publish the result on GitHub and update the
+   Homebrew cask in [waagbo/homebrew-tap](https://github.com/waagbo/homebrew-tap).
 
 `./scripts/release.sh --unsigned` makes an image without any of that, only to see how it looks.
 `scripts/dmg-layout.swift` draws its background and places the icons.

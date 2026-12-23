@@ -84,6 +84,12 @@ Split archives, and locked or self-extracting ones, can be opened but not change
 file and drag MacRAR to the Applications folder. You need a Mac with Apple silicon, and macOS 14 or
 later. The download is signed, and Apple has checked it for malware.
 
+Or install it with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask waagbo/tap/macrar
+```
+
 To get the Finder menu, open MacRAR's settings and choose **Turn On…** under Finder. macOS leaves
 new Finder extensions off until you do.
 
