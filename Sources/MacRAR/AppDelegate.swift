@@ -52,10 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     var hasWindows: Bool { !browsers.isEmpty || !others.isEmpty }
 
-    /// On the first run without RARLAB's tools, offers to fetch them.
+    /// On the first run without RARLAB's `rar`, offers to fetch it.
     private func offerRarOnce() {
         let key = "offeredRarTools"
-        guard RarTools.creator == .missing, !UserDefaults.standard.bool(forKey: key) else { return }
+        guard RarTools.status == .missing, !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
         showRarInstaller()
     }
@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func showRarInstaller(at step: RarInstallModel.Step = .offer) {
         if installer == nil {
             installer = show(RarInstallView(model: RarInstallModel(step: step)) { [weak self] in self?.installer?.close() },
-                             title: "RAR Tools", size: NSSize(width: 520, height: 400), isResizable: false)
+                             title: "RAR Tool", size: NSSize(width: 520, height: 400), isResizable: false)
         }
         installer?.makeKeyAndOrderFront(nil)
     }

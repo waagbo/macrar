@@ -53,12 +53,12 @@ struct ExtractSheet: View {
                         }
                         Text(problem ?? note).font(.caption).foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
                     }
-                    Picker("If a name is taken", selection: $options.conflicts) { ForEach(ConflictPolicy.allCases) { Text($0.title).tag($0) } }
+                    Picker("Duplicate file names", selection: $options.conflicts) { ForEach(ConflictPolicy.allCases) { Text($0.title).tag($0) } }
                     Picker("Make a folder for each archive", selection: $options.folders) { ForEach(FolderPolicy.allCases) { Text($0.title).tag($0) } }
                 }
-                Section("Afterwards") {
-                    Toggle("Show the files in Finder", isOn: $options.reveals)
-                    if offersTrash { Toggle("Move the archive to the Trash", isOn: $options.trashes) }
+                Section("After extraction") {
+                    Toggle("Show the files in *Finder*", isOn: $options.reveals)
+                    if offersTrash { Toggle("Move the archive to the *Trash*", isOn: $options.trashes) }
                 }
             }
             .formStyle(.grouped)

@@ -54,7 +54,7 @@ final class Job: Identifiable {
         }
     }
 
-    /// Whether the job stopped only because RARLAB's tools are missing or blocked.
+    /// Whether the job stopped only because RARLAB's `rar` is missing or blocked.
     fileprivate var lacksRar: Bool {
         switch state { case .failed(.rarMissing), .failed(.rarBlocked): true; default: false }
     }

@@ -25,10 +25,10 @@ follows light and dark mode, and is free and open source.
 
 ### Extract your way
 
-Take out everything or only a few files, and decide what happens when a name is taken. By default
+Take out everything or only a few files, and decide what happens with duplicate file names. By default
 nothing is overwritten.
 
-<p align="center"><img src="docs/extract.png" width="520" alt="Options for extracting: where to, what to do if a name is taken, and whether to make a folder"></p>
+<p align="center"><img src="docs/extract.png" width="520" alt="Options for extracting: where to, what to do with duplicate file names, and whether to make a folder"></p>
 
 ### Right-click in Finder
 
@@ -66,15 +66,15 @@ Find a file even if you don't remember which archive it's in.
 |---|:---:|:---:|:---:|:---:|
 | ZIP | ✓ | ✓ | ✓ | ✓ |
 | 7z | ✓ | ✓ | ✓ | ✓ |
-| RAR | ✓ | ✓ * | ✓ * | ✓ * |
+| RAR | ✓ | ✓ * | ✓ * | ✓ |
 | TAR, also with gzip, bzip2 or xz | ✓ | ✓ | ✓ | |
 | TAR with Zstandard, LZ4, LZMA, lzip or compress | ✓ | | | |
 | Single `.gz` `.bz2` `.xz` `.zst` `.lz4` `.lzma` `.Z` files | ✓ | | | |
 | ISO, CAB, XAR, CPIO, LHA, AR, DEB, RPM | ✓ | | | |
 | Self-extracting `.exe` with a RAR, 7z or ZIP inside | ✓ | | | |
 
-\* Needs RARLAB's own `rar`, and so do split RARs. MacRAR can [install it for you](#why-does-rar-need-something-extra).
-Everything else is built in.
+\* Needs RARLAB's own `rar`, which MacRAR can [install for you](#why-does-making-a-rar-need-something-extra).
+Everything else is built in, including RARs with a password or in several parts.
 
 Split archives, and locked or self-extracting ones, can be opened but not changed.
 
@@ -104,10 +104,11 @@ open build/MacRAR.app
 
 ## Questions
 
-### Why does RAR need something extra?
+### Why does making a RAR need something extra?
 
-RAR is RARLAB's own format, and their licence doesn't let other apps include the `rar` program.
-Without it, MacRAR opens ordinary RARs, but not ones with a password or in several parts, and it can't make new ones.
+Opening RARs is built in, with the UnRAR source that RARLAB publishes for that. It may not be used to make a program
+that creates RARs, so creating, changing and repairing them takes RARLAB's own `rar`, and its licence doesn't let
+other apps include that.
 
 MacRAR offers to fetch it the first time you open the app, and wherever it's needed. It downloads
 RARLAB's own package from rarlab.com, shows you the licence, and installs it only if you agree. macOS
@@ -126,8 +127,9 @@ developer. If you already have it from Homebrew, MacRAR uses that.
 
 ### Is this WinRAR for Mac?
 
-No. MacRAR is an original app with the same familiar kind of layout. It contains no WinRAR code and isn't
-made or endorsed by RARLAB or win.rar GmbH, who use the names RAR and WinRAR.
+No. MacRAR is an original app with the same familiar kind of layout. The only thing in it from
+RARLAB is the UnRAR source, which they publish for other programs to open RARs with. MacRAR isn't made or endorsed
+by RARLAB or win.rar GmbH, who use the names RAR and WinRAR.
 
 ## For developers
 
@@ -143,4 +145,9 @@ General Public License as published by the Free Software Foundation, either vers
 License, or (at your option) any later version. It comes without any warranty. See [LICENSE](LICENSE).
 
 7z and Zstandard support is built from the [7-Zip](https://7-zip.org) source by Igor Pavlov, which keeps
-[its own licences](Sources/SevenZip/7zip/DOC/License.txt). MacRAR's licence doesn't cover RARLAB's `rar` and `unrar`.
+[its own licences](Sources/SevenZip/7zip/DOC/License.txt).
+
+RAR archives are opened with the [UnRAR](https://www.rarlab.com/rar_add.htm) source by Alexander Roshal, which keeps
+[its own licence](Sources/UnRAR/unrar/license.txt). It's free to use, but not to make a program that creates RARs.
+An [exception](UNRAR-EXCEPTION.txt) to the GNU General Public License lets MacRAR be combined with it.
+None of these licences cover RARLAB's `rar`, which isn't part of MacRAR.

@@ -29,6 +29,9 @@ for plist in "$NEW" "$MENU"; do
     plutil -replace CFBundleVersion -string "${VERSION%%-*}" "$plist/Contents/Info.plist"
 done
 cp LICENSE "$NEW/Contents/Resources/Licences/MacRAR (GNU GPL).txt"
+cp UNRAR-EXCEPTION.txt "$NEW/Contents/Resources/Licences/MacRAR (UnRAR exception).txt"
+cp Sources/UnRAR/unrar/license.txt "$NEW/Contents/Resources/Licences/UnRAR.txt"
+cp Sources/UnRAR/unrar/acknow.txt "$NEW/Contents/Resources/Licences/UnRAR acknowledgments.txt"
 cp Sources/SevenZip/7zip/DOC/License.txt "$NEW/Contents/Resources/Licences/7-Zip.txt"
 cp Sources/SevenZip/7zip/DOC/copying.txt "$NEW/Contents/Resources/Licences/GNU LGPL.txt"
 swift scripts/make-icon.swift Design/logo.png "$OUT/AppIcon.iconset"

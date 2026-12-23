@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.0 (2026-12-23)
+
+- Opens every kind of RAR by itself, also with a password or in several parts. RARLAB's `rar` is only needed to create, change and repair them.
+- Says so if macOS doesn't let it read a file, instead of calling the archive damaged
+- Shows hidden files unless you turn that off in Settings
+- Shows the size of all the parts of a split archive, not only the first
+- Names the right part if one is missing from a split RAR with old-style names
+- Opening RARs uses the UnRAR source by Alexander Roshal, so there is now an exception to the licence, in `UNRAR-EXCEPTION.txt`
+
 ## 0.3.1 (2026-12-23)
 
 - Search lists the files in a split archive once, not once for every part

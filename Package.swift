@@ -17,6 +17,22 @@ let sevenZipCxx: [CXXSetting] = [
     .unsafeFlags(["-w", "-O2"]),
 ]
 
+/// The options UnRAR's own makefile uses to build it as a library. It has one global object for
+/// errors, which `ErrHandler` turns into one for each thread (see bridge.cpp).
+let unrar: [CXXSetting] = [
+    .define("RARDLL"), .define("RAR_SMP"), .define("_FILE_OFFSET_BITS", to: "64"), .define("_LARGEFILE_SOURCE"),
+    .define("NDEBUG"), .define("ErrHandler", to: "(*unrarErrors())"),
+    .unsafeFlags(["-w", "-O2"]),
+]
+/// The files its makefile compiles for that. They include the others.
+let unrarSources = [
+    "archive", "arcread", "blake2s", "cmddata", "consio", "crc", "crypt", "dll", "encname", "errhnd", "extinfo", "extract",
+    "filcreat", "file", "filefn", "filestr", "find", "getbits", "global", "hash", "headers", "largepage", "list", "match",
+    "options", "pathfn", "qopen", "rar", "rarvm", "rawread", "rdwrfn", "resource", "rijndael", "rs16", "scantree",
+    "secpassword", "sha1", "sha256", "smallfn", "strfn", "strlist", "system", "threadpool", "timefn", "ui", "unicode",
+    "unpack", "volume",
+].map { "unrar/\($0).cpp" }
+
 let package = Package(
     name: "MacRAR",
     platforms: [.macOS(.v14)],
@@ -31,9 +47,11 @@ let package = Package(
         .target(name: "CArchive", linkerSettings: [.linkedLibrary("archive")]),
         // The 7z engine from the original 7-Zip source, with a small C interface on top.
         .target(name: "SevenZip", exclude: ["README.md", "7zip/DOC"], cSettings: sevenZip, cxxSettings: sevenZipCxx),
+        // RARLAB's UnRAR source, which only opens archives, with a small C interface on top.
+        .target(name: "UnRAR", sources: ["bridge.cpp"] + unrarSources, cxxSettings: unrar),
         // What the app, the engine and the Finder extension all need.
         .target(name: "Common"),
-        .target(name: "ArchiveKit", dependencies: ["CArchive", "SevenZip", "Common"]),
+        .target(name: "ArchiveKit", dependencies: ["CArchive", "SevenZip", "UnRAR", "Common"]),
         .executableTarget(name: "MacRAR", dependencies: ["ArchiveKit", "Common"]),
         // The Finder menu. build-app.sh wraps it in an app extension.
         .executableTarget(name: "FinderMenu", dependencies: ["Common"], linkerSettings: [.linkedFramework("FinderSync")]),

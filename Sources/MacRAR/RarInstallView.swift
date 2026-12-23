@@ -5,21 +5,20 @@ import AppKit
 import ArchiveKit
 import SwiftUI
 
-/// Whether RARLAB's tools can run, kept up to date for every window.
+/// Whether RARLAB's `rar` can run, kept up to date for every window.
 @MainActor @Observable
 final class RarStatus {
     static let shared = RarStatus()
 
-    private(set) var reader = RarTools.reader
-    private(set) var creator = RarTools.creator
+    private(set) var tool = RarTools.status
 
-    func refresh() { (reader, creator) = (RarTools.reader, RarTools.creator) }
+    func refresh() { tool = RarTools.status }
 
-    /// Starts the tools to find out for sure whether macOS allows them.
-    func confirm() async { (reader, creator) = await RarTools.confirmAll() }
+    /// Starts the tool to find out for sure whether macOS allows it.
+    func confirm() async { tool = await RarTools.confirm() }
 }
 
-/// The way out of an error about RARLAB's tools: install or allow them, then try again.
+/// The way out of an error about RARLAB's `rar`: install or allow it, then try again.
 /// Shows nothing for other errors.
 struct RarFixButton: View {
     let error: ArchiveError
@@ -28,7 +27,7 @@ struct RarFixButton: View {
     var body: some View {
         switch error {
         case .rarMissing, .rarBlocked:
-            switch RarStatus.shared.creator {
+            switch RarStatus.shared.tool {
             case .missing: Button("Install…") { show(.offer) }
             case .needsApproval: Button("Allow…") { show(.approval) }
             case .ready: if let retry { Button("Try Again", action: retry) }
@@ -72,10 +71,9 @@ final class RarInstallModel {
         if case .licence(let download) = step { download.discard() }
     }
 
-    /// `rar` can open archives as well as make them, so it's the only one macOS has to approve.
     private static func isAllowed() async -> Bool {
         await RarStatus.shared.confirm()
-        return if case .ready = RarStatus.shared.creator { true } else { false }
+        return if case .ready = RarStatus.shared.tool { true } else { false }
     }
 
     private func run(_ work: @escaping @MainActor () async throws -> Step) {
@@ -88,7 +86,7 @@ final class RarInstallModel {
     }
 }
 
-/// Offers RARLAB's tools the first time MacRAR runs without them, and later from Settings.
+/// Offers RARLAB's `rar` the first time MacRAR runs without it, and later from Settings.
 struct RarInstallView: View {
     let model: RarInstallModel
     let close: () -> Void
@@ -111,12 +109,12 @@ struct RarInstallView: View {
     @ViewBuilder private var content: some View {
         switch model.step {
         case .offer:
-            title("Add RARLAB’s RAR tools?")
-            Text("MacRAR opens ordinary RAR archives by itself. To create, change and repair them, and to open every kind, it needs RARLAB’s own “rar” tool.")
-            Text("The licence doesn’t let MacRAR include it, so this downloads it for you from rarlab.com. You’ll see the licence before anything is installed.")
-            Text("It’s trial software. RARLAB asks you to buy a licence if you use it for more than 40 days.").foregroundStyle(.secondary)
+            title("Download *rar* from *RARLAB*?")
+            Text("MacRAR opens RAR archives by itself. Creating, changing and repairing them does however require the official *rar* binary, which the licence prevents MacRAR from including directly.")
+            Text("*rar* is trial software. Just like WinRAR, you are expected to register it if you use it for more than 40 days.").foregroundStyle(.secondary)
+            Text("Do you want to download and install *rar* from rarlab.com?")
         case .working(let what):
-            title("RARLAB’s RAR tools")
+            title("RARLAB’s “rar” tool")
             ProgressView(what).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .licence(let download):
             title("RAR \(download.version) licence")
@@ -128,7 +126,7 @@ struct RarInstallView: View {
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.separator) }
         case .approval:
             title("One more step: allow “rar”")
-            Text("The tools are installed, but macOS blocks programs that aren’t signed by a registered developer, and RARLAB’s aren’t. If you trust RARLAB:")
+            Text("The tool is installed, but macOS blocks programs that aren’t signed by a registered developer, and RARLAB’s isn’t. If you trust RARLAB:")
             VStack(alignment: .leading, spacing: 6) {
                 Text("1.  Open Privacy & Security and scroll down to Security.")
                 Text("2.  Click Allow Anyway next to “rar”.")
@@ -136,7 +134,7 @@ struct RarInstallView: View {
             }
         case .done:
             title("RAR is ready")
-            Text("You can now create, change, repair and open every kind of RAR archive.")
+            Text("You can now create, change and repair RAR archives.")
         case .failed(let error):
             title("That didn’t work")
             Text(error.localizedDescription)
@@ -165,5 +163,5 @@ struct RarInstallView: View {
         }
     }
 
-    private func title(_ text: String) -> some View { Text(text).font(.title2.weight(.semibold)) }
+    private func title(_ text: LocalizedStringKey) -> some View { Text(text).font(.title2.weight(.semibold)) }
 }

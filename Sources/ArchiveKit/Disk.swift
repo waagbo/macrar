@@ -89,6 +89,16 @@ final class ExtractionRoot {
         return descriptor
     }
 
+    /// Writes all of `data` to a file from `openFile`.
+    static func write(_ data: UnsafeRawBufferPointer, to descriptor: Int32, _ path: String) throws {
+        var offset = 0
+        while offset < data.count {
+            let count = Darwin.write(descriptor, data.baseAddress! + offset, data.count - offset)
+            guard count > 0 else { throw writeError(path) }
+            offset += count
+        }
+    }
+
     func closeFile(_ descriptor: Int32, _ path: String, permissions: mode_t, modified: time_t?, metadata: Data? = nil) {
         if let metadata { apply(metadata, to: root.appendingPathComponent(path)) }
         fchmod(descriptor, permissions == 0 ? 0o644 : permissions | S_IRUSR | S_IWUSR)
@@ -107,6 +117,19 @@ final class ExtractionRoot {
         // The original may not have been selected, in which case there is nothing to link to.
         if link(root.appendingPathComponent(source).path, target.path) != 0 { skipped.append(path) }
     }
+
+    /// Gives `path` the same contents as `original`, a file that is already here.
+    func addCopy(_ path: String, of original: String, permissions: mode_t, modified: time_t?) throws {
+        let source = open(root.appendingPathComponent(original).path, O_RDONLY | O_NOFOLLOW)
+        guard source >= 0 else { skipped.append(path); return }
+        defer { close(source) }
+        let descriptor = try openFile(path)
+        defer { closeFile(descriptor, path, permissions: permissions, modified: modified) }
+        guard fcopyfile(source, descriptor, nil, copyfile_flags_t(COPYFILE_DATA)) == 0 else { throw Self.writeError(path) }
+    }
+
+    /// A path nothing uses, for something that only has to exist for a moment.
+    func scratchURL() -> URL { root.appendingPathComponent(".MacRAR-\(UUID().uuidString)") }
 
     /// Makes the links and sets folder dates. Call this once, after everything else.
     func finish() throws {

@@ -50,12 +50,6 @@ public enum ArchivePath {
         return FileManager.default.fileExists(atPath: first.path) ? first : url
     }
 
-    /// Whether a RAR is the first of several parts, going by the names.
-    static func isSplitRar(_ first: URL) -> Bool {
-        first.lastPathComponent.range(of: #"\.(part\d+\.(rar|exe)|[r-z]\d\d)$"#, options: [.regularExpression, .caseInsensitive]) != nil
-            || exists(first.deletingPathExtension().appendingPathExtension("r00"))
-    }
-
     static func exists(_ url: URL) -> Bool {
         var info = stat()
         return lstat(url.path, &info) == 0

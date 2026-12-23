@@ -346,12 +346,7 @@ enum LibArchiveBackend {
                 let descriptor = try output.openFile(path)
                 defer { output.closeFile(descriptor, path, permissions: permissions, modified: modified, metadata: metadata) }
                 try reader.readData { block in
-                    var offset = 0
-                    while offset < block.count {
-                        let count = write(descriptor, block.baseAddress! + offset, block.count - offset)
-                        guard count > 0 else { throw ExtractionRoot.writeError(path) }
-                        offset += count
-                    }
+                    try ExtractionRoot.write(block, to: descriptor, path)
                     done += Int64(block.count)
                     if totalSize > 0 { progress(min(1, Double(done) / Double(totalSize))) }
                 }

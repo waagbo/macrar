@@ -3,30 +3,25 @@
 
 import Foundation
 
-/// Finds and runs RARLAB's own `rar` and `unrar`, either the copy RarInstaller fetched or one
-/// the user installed. MacRAR doesn't include them.
+/// Finds and runs RARLAB's own `rar`, which creates, changes and repairs RAR archives. It's either the
+/// copy RarInstaller fetched or one the user installed. MacRAR doesn't include it.
 public enum RarTools {
     public enum Status: Equatable, Sendable { case ready(URL), needsApproval(URL), missing }
 
-    /// Where to look. Tests replace this to act as if the tools aren't installed.
+    /// Where to look. Tests replace this to act as if it isn't installed.
     @TaskLocal static var folders = [RarInstaller.folder.path, "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin",
                                      NSHomeDirectory() + "/bin", NSHomeDirectory() + "/.local/bin"]
 
-    private static func locate(_ name: String) -> [URL] {
-        folders.map { URL(fileURLWithPath: $0).appendingPathComponent(name) }
+    private static func locate() -> [URL] {
+        folders.map { URL(fileURLWithPath: $0).appendingPathComponent("rar") }
             .filter { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
-    /// Whether `rar`, which creates and changes archives, can run.
-    public static var creator: Status { status(of: "rar") }
-    /// Whether `unrar`, which opens archives, can run.
-    public static var reader: Status { status(of: "unrar") }
-
-    /// Judges from what is already known, without starting the tool, because starting a blocked
-    /// one makes macOS show a warning. `confirm` finds out for sure.
-    static func status(of name: String) -> Status {
+    /// Whether `rar` can run. Judges from what is already known, without starting it, because starting
+    /// a blocked tool makes macOS show a warning. `confirm` finds out for sure.
+    public static var status: Status {
         // Prefer a copy that can run over one that's blocked.
-        let found = locate(name).map(status(of:))
+        let found = locate().map(status(of:))
         return found.first { if case .ready = $0 { true } else { false } } ?? found.first ?? .missing
     }
 
@@ -42,15 +37,11 @@ public enum RarTools {
     /// isn't recorded on the file, so there is no other way to tell. Call this only when the
     /// user has asked for something that needs the tool.
     @discardableResult
-    static func confirm(_ name: String) async -> Status {
-        let known = status(of: name)
+    public static func confirm() async -> Status {
+        let known = status
         guard case .needsApproval(let url) = known, (try? await run(url, [])) != nil else { return known }
         UserDefaults.standard.set(fingerprint(url), forKey: approvalKey(url))
         return .ready(url)
-    }
-
-    public static func confirmAll() async -> (reader: Status, creator: Status) {
-        (await confirm("unrar"), await confirm("rar"))
     }
 
     private static func approvalKey(_ url: URL) -> String { "confirmedTool " + url.path }
@@ -66,28 +57,12 @@ public enum RarTools {
         UserDefaults.standard.string(forKey: approvalKey(url)) == fingerprint(url)
     }
 
-    static func requireCreator() async throws -> URL {
-        switch await confirm("rar") {
+    static func require() async throws -> URL {
+        switch await confirm() {
         case .ready(let url): return url
         case .needsApproval(let url): throw ArchiveError.rarBlocked(path: url.path)
         case .missing: throw ArchiveError.rarMissing
         }
-    }
-
-    /// Whether RARLAB's tools can be used for reading: `unrar`, or `rar` if that's all there is.
-    static var canRead: Bool {
-        [reader, creator].contains { if case .ready = $0 { true } else { false } }
-    }
-
-    /// Why RARLAB's tools can't be used for reading.
-    static var readProblem: ArchiveError {
-        for case .needsApproval(let url) in [creator, reader] { return .rarBlocked(path: url.path) }
-        return .rarMissing
-    }
-
-    static func requireReader() async throws -> URL {
-        if case .ready(let url) = reader { return url }
-        return try await requireCreator()
     }
 
     /// Runs a tool to completion. The password goes through standard input, so other
@@ -185,123 +160,15 @@ public enum RarTools {
     }
 }
 
-/// Reads the output of `unrar lt`.
-enum RarListingParser {
-    static func parse(_ text: String) -> (entries: [ArchiveEntry], details: [String]) {
-        var entries: [ArchiveEntry] = []
-        var details: [String] = []
-        var fields: [String: String] = [:]
-        let dates = DateFormatter()
-        dates.locale = Locale(identifier: "en_US_POSIX")
-        dates.dateFormat = "yyyy-MM-dd HH:mm:ss"
-
-        func flush() {
-            defer { fields = [:] }
-            guard let name = fields["Name"], let type = fields["Type"] else { return }
-            // "Service" entries hold comments and recovery data, not files.
-            guard !type.hasPrefix("Service") else { return }
-            let flags = fields["Flags"] ?? ""
-            let kind: ArchiveEntry.Kind = type.contains("Directory") ? .folder
-                : type.localizedCaseInsensitiveContains("symbolic link") || type.contains("junction") ? .symlink : .file
-            let packed = fields["Packed size"].flatMap { Int64($0) }
-            // A file split over several volumes is listed once for each. The ratio is "-->" for the
-            // first piece, "<->" for those in the middle and "<--" for the last, which has the checksum.
-            if let last = entries.last, last.path == name, fields["Ratio"]?.hasPrefix("<") == true {
-                entries[entries.count - 1].packedSize = (last.packedSize ?? 0) + (packed ?? 0)
-                entries[entries.count - 1].checksum = fields["CRC32"]
-                return
-            }
-            entries.append(ArchiveEntry(
-                path: name, kind: kind,
-                size: kind == .folder ? nil : fields["Size"].flatMap { Int64($0) },
-                packedSize: kind == .folder ? nil : packed,
-                modified: fields["mtime"].flatMap { dates.date(from: String($0.prefix(19))) },
-                isEncrypted: flags.contains("encrypted"),
-                checksum: fields["CRC32"]))
-        }
-
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            guard let colon = line.range(of: ": ") else {
-                if line.allSatisfy(\.isWhitespace) { flush() }
-                continue
-            }
-            let key = line[..<colon.lowerBound].trimmingCharacters(in: .whitespaces)
-            let value = String(line[colon.upperBound...])
-            if key == "Details", details.isEmpty {
-                // "volume 1" says which part this is. What matters here is that it is one.
-                details = value.components(separatedBy: ", ").map { $0.hasPrefix("volume ") ? "volume" : $0 }
-            } else if fields[key] == nil {
-                // Names keep their spaces. Everything else is padded for display.
-                fields[key] = key == "Name" ? value : value.trimmingCharacters(in: .whitespaces)
-            }
-        }
-        flush()
-        return (entries, details)
-    }
-}
-
-/// Everything MacRAR does through RARLAB's tools.
+/// Everything MacRAR does through RARLAB's `rar`.
 enum RarBackend {
     /// -cfg- ignores the user's RAR config, -idc hides the banner, -y answers prompts.
     private static let common = ["-cfg-", "-idc", "-y"]
 
-    static func isRar(_ url: URL) -> Bool {
-        guard let file = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? file.close() }
-        let signature = SelfExtractor.Kind.rar.signature
-        return (try? file.read(upToCount: signature.count)) == signature || SelfExtractor.kind(of: url) == .rar
-    }
-
     private static func passwordSwitch(_ password: String?) -> String { password == nil ? "-p-" : "-p" }
 
-    static func list(_ url: URL, password: String?) async throws -> ArchiveListing {
-        let tool = try await RarTools.requireReader()
-        // -c- leaves out the comment, which could otherwise imitate listing lines.
-        let text = try await RarTools.run(tool, ["lt", "-v", "-c-"] + common + [passwordSwitch(password), url.path],
-                                          password: password)
-        let (entries, details) = RarListingParser.parse(text)
-        guard !entries.isEmpty || !details.isEmpty else { throw ArchiveError.damaged("No file list was found.") }
-        let traits = details.dropFirst()
-        let isFixed = traits.contains("lock") || traits.contains("volume") || traits.contains("SFX")
-        return ArchiveListing(entries: entries, formatName: details.first ?? "RAR", traits: Array(traits),
-                              comment: await comment(of: url, tool: tool, password: password),
-                              editFormat: isFixed ? nil : .rar)
-    }
-
-    /// `unrar` can't export a comment, but prints it ahead of the "Archive:" line.
-    private static func comment(of url: URL, tool: URL, password: String?) async -> String? {
-        let text = try? await RarTools.run(tool, ["l"] + common + [passwordSwitch(password), url.path],
-                                           password: password)
-        guard let text, let end = text.range(of: "\nArchive: \(url.path)\n", options: .backwards) else { return nil }
-        let head = text[..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = "Archive comment:"
-        let comment = head.hasPrefix(label) ? head.dropFirst(label.count).trimmingCharacters(in: .newlines) : head
-        return comment.isEmpty ? nil : comment
-    }
-
-    static func test(_ url: URL, password: String?, progress: @escaping ProgressHandler) async throws {
-        _ = try await RarTools.run(try await RarTools.requireReader(),
-                                   ["t"] + common + [passwordSwitch(password), url.path],
-                                   password: password, progress: progress)
-    }
-
-    static func extract(_ url: URL, password: String?, only wanted: Set<String>?, into root: URL,
-                        progress: @escaping ProgressHandler) async throws {
-        var arguments = ["x", "-o+"] + common + [passwordSwitch(password)]
-        var list: ListFile?
-        defer { list?.remove() }
-        if let wanted {
-            list = try ListFile(wanted.sorted())
-            arguments.append("-scfl") // the list file is UTF-8
-        }
-        arguments.append(url.path)
-        if let list { arguments.append("@" + list.url.path) }
-        arguments.append(root.path + "/")
-        _ = try await RarTools.run(try await RarTools.requireReader(), arguments, password: password, progress: progress)
-    }
-
     static func create(_ request: CreateRequest, in folder: URL, progress: @escaping ProgressHandler) async throws {
-        let tool = try await RarTools.requireCreator()
+        let tool = try await RarTools.require()
         var switches = ["-m\([0, 1, 3, 5][request.level.rawValue])", "-ol", "-x.DS_Store"]
         if request.isSolid { switches.append("-s") }
         if let percent = request.recoveryPercent { switches.append("-rr\(percent)p") }
@@ -315,7 +182,7 @@ enum RarBackend {
     static func add(_ sources: [URL], to archive: URL, tool: URL? = nil, switches: [String] = ["-ol", "-x.DS_Store"],
                     password: String?, isSplit: Bool = false, progress: @escaping ProgressHandler) async throws {
         let rar: URL
-        if let tool { rar = tool } else { rar = try await RarTools.requireCreator() }
+        if let tool { rar = tool } else { rar = try await RarTools.require() }
         // Running from each item's own folder stores just its name, not its full path.
         let groups = Dictionary(grouping: sources) { $0.deletingLastPathComponent().standardizedFileURL }
             .sorted { $0.key.path < $1.key.path }
@@ -333,7 +200,7 @@ enum RarBackend {
     }
 
     static func maintain(_ command: [String], on archive: URL, password: String?) async throws {
-        _ = try await RarTools.run(try await RarTools.requireCreator(),
+        _ = try await RarTools.run(try await RarTools.require(),
                                    command + common + [passwordSwitch(password), archive.path], password: password)
     }
 
@@ -341,7 +208,7 @@ enum RarBackend {
     /// and saves nothing if the archive is healthy, in which case this returns nil.
     static func repair(_ url: URL, password: String?, into folder: URL,
                        progress: @escaping ProgressHandler) async throws -> URL? {
-        let tool = try await RarTools.requireCreator()
+        let tool = try await RarTools.require()
         var failure: Error?
         do {
             _ = try await RarTools.run(tool, ["r"] + common + [passwordSwitch(password), url.path, folder.path + "/"],
@@ -357,7 +224,7 @@ enum RarBackend {
                        progress: @escaping ProgressHandler) async throws {
         let list = try ListFile(paths.sorted())
         defer { list.remove() }
-        _ = try await RarTools.run(try await RarTools.requireCreator(),
+        _ = try await RarTools.run(try await RarTools.require(),
                                    ["d", "-scfl"] + common + [passwordSwitch(password), archive.path, "@" + list.url.path],
                                    password: password, progress: progress)
     }

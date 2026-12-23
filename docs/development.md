@@ -21,6 +21,7 @@ From a terminal, `pluginkit -e use -i com.waagbo.macrar.FinderMenu` turns on the
 - `docs`: this page and the README's pictures, which show made-up files
 - `Sources/CArchive`: declarations for the libarchive that ships with macOS
 - `Sources/SevenZip`: 7-Zip's 7z engine and Zstandard decoder, unchanged, and a small bridge to them
+- `Sources/UnRAR`: RARLAB's UnRAR source, unchanged, and a small bridge to it
 - `Sources/ArchiveKit`: listing, extracting, creating, changing, converting and searching archives
 - `Sources/Common`: what the app and the Finder menu share
 - `Sources/FinderMenu`: the Finder extension
@@ -28,19 +29,26 @@ From a terminal, `pluginkit -e use -i com.waagbo.macrar.FinderMenu` turns on the
 
 ## What reads which format
 
-- **RAR**: RARLAB's `rar` and `unrar`, run as separate programs. Without them, libarchive reads ordinary RARs.
+- **RAR**: the UnRAR 7.30 source by Alexander Roshal, which has [a licence of its own](../Sources/UnRAR/unrar/license.txt).
+  It may be used to open RAR archives, but not to make a program that creates them. `Sources/UnRAR/README.md` has the origin.
 - **7z and Zstandard**: 7-Zip 26.06's own source by Igor Pavlov, under the GNU LGPL, with some parts under
   BSD licences or in the public domain. `Sources/SevenZip/README.md` has the origin and licences, and the app
-  carries them too. The parts of 7-Zip that open RAR files have an extra restriction and aren't included.
+  carries them too.
 - **LZ4**: MacRAR's own code, `Sources/ArchiveKit/LZ4.swift`
 - **Everything else**: the libarchive in macOS, limited to what it has built in, so it never starts other programs
 
-## RARLAB's tools
+## RARLAB's `rar`
 
-MacRAR looks for them in `~/Library/Application Support/MacRAR/RAR`, where its installer puts them,
-and in the folders Homebrew, MacPorts and `/usr/local/bin` use. RARLAB doesn't sign them as a registered developer or
-publish a checksum, so the installer can't check them beyond the secure connection to rarlab.com. It keeps
-the "downloaded" mark on them, and macOS blocks them until the user allows `rar`. Passwords go to them through standard input.
+Creating, changing and repairing RARs is left to RARLAB's own program. MacRAR looks for it in `~/Library/Application Support/MacRAR/RAR`, where its installer puts it,
+and in the folders Homebrew, MacPorts and `/usr/local/bin` use. RARLAB doesn't sign it as a registered developer or
+publish a checksum, so the installer can't check it beyond the secure connection to rarlab.com. It keeps
+the "downloaded" mark on it, and macOS blocks it until the user allows it. Passwords go to it through standard input.
+
+## Licence
+
+MacRAR is under the GNU GPL, version 3 or later, with the extra permission in `UNRAR-EXCEPTION.txt`, without which it
+couldn't be combined with UnRAR. Changes from others need to come under the same terms, extra permission included.
+That also rules out adding code by others that is only under the GNU GPL.
 
 ## Versions
 

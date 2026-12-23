@@ -55,8 +55,7 @@ final class Scratch {
 
 private func text(_ url: URL) throws -> String { try String(contentsOf: url, encoding: .utf8) }
 
-@Sendable private func rarIsReady() async -> Bool { if case .ready = await RarTools.confirm("rar") { true } else { false } }
-private var unrarIsReady: Bool { if case .ready = RarTools.reader { true } else { false } }
+@Sendable private func rarIsReady() async -> Bool { if case .ready = await RarTools.confirm() { true } else { false } }
 
 private let installer = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -318,37 +317,12 @@ private func expectSample(at root: URL) throws {
 }
 
 @Suite struct Rar {
-    @Test func parsesListing() {
-        let (entries, details) = RarListingParser.parse("""
-        Archive: x.rar
-        Details: RAR 5, solid
-
-                Name:  odd: name.txt
-                Type: File
-                Size: 10
-         Packed size: 4
-               mtime: 2026-10-16 15:44:18,381673000
-               CRC32: 7B754769
-               Flags: encrypted solid
-
-                Name: dir
-                Type: Directory
-
-                Name: CMT
-                Type: Service
-        """)
-        #expect(details == ["RAR 5", "solid"])
-        #expect(entries.map(\.path) == [" odd: name.txt", "dir"])
-        #expect(entries[0].isEncrypted && entries[0].size == 10 && entries[0].packedSize == 4)
-        #expect(entries[0].modified != nil && entries[1].kind == .folder)
-    }
-
     @Test func readsPercent() {
         #expect(RarTools.lastPercent(in: Data("foo  3%\u{8}\u{8} 42%\u{8}".utf8)) == 42)
         #expect(RarTools.lastPercent(in: Data("OK".utf8)) == nil)
     }
 
-    @Test(.enabled(if: unrarIsReady && FileManager.default.fileExists(atPath: installer.path)))
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: installer.path)))
     func opensTheWinRARInstaller() async throws {
         let scratch = try Scratch()
         let archive = Archive(url: installer)
@@ -492,7 +466,6 @@ private func expectSample(at root: URL) throws {
     @Test(arguments: [["Parts.7z.001", "Parts.7z.002", "Parts.7z.003"], ["Parts.part1.rar", "Parts.part2.rar", "Parts.part3.rar"],
                       ["OldStyle.rar", "OldStyle.r00", "OldStyle.r01"]])
     func searchReadsSplitArchivesOnce(parts: [String]) async throws {
-        guard unrarIsReady || parts[0].contains(".7z") else { return }
         let scratch = try Scratch()
         for name in parts { try FileManager.default.copyItem(at: testArchives.appendingPathComponent(name), to: scratch.url.appendingPathComponent(name)) }
         let (stream, feed) = AsyncStream.makeStream(of: SearchHit.self)
@@ -584,7 +557,7 @@ private let testArchives = URL(fileURLWithPath: #filePath)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: holiday.appendingPathComponent("link").path) == "notes.txt", "\(name)")
     }
 
-    @Test(.enabled(if: unrarIsReady), arguments: ["Parts.part1.rar", "Parts.part3.rar", "OldStyle.rar", "OldStyle.r00", "OldStyle.r01"])
+    @Test(arguments: ["Parts.part1.rar", "Parts.part3.rar", "OldStyle.rar", "OldStyle.r00", "OldStyle.r01"])
     func splitRar(name: String) async throws {
         let scratch = try Scratch()
         let archive = Archive(url: testArchives.appendingPathComponent(name))
@@ -602,7 +575,6 @@ private let testArchives = URL(fileURLWithPath: #filePath)
 
     @Test(arguments: ["Password.7z", "PasswordNotSolid.7z", "PasswordHiddenNames.7z", "Password.rar", "PasswordHiddenNames.rar"])
     func passwords(name: String) async throws {
-        guard unrarIsReady || name.hasSuffix("7z") else { return }
         let scratch = try Scratch()
         let url = testArchives.appendingPathComponent(name)
         let hidesNames = name.contains("Hidden")
@@ -637,10 +609,16 @@ private let testArchives = URL(fileURLWithPath: #filePath)
         await #expect(throws: ArchiveError.partMissing("Parts.7z.003")) {
             try await Archive(url: scratch.url.appendingPathComponent("Parts.7z.001")).list()
         }
-        if unrarIsReady {
-            await #expect(throws: ArchiveError.partMissing("Parts.part2.rar")) {
-                try await Archive(url: scratch.url.appendingPathComponent("Parts.part1.rar")).test()
-            }
+        await #expect(throws: ArchiveError.partMissing("Parts.part2.rar")) {
+            try await Archive(url: scratch.url.appendingPathComponent("Parts.part1.rar")).test()
+        }
+        try FileManager.default.removeItem(at: scratch.url.appendingPathComponent("Parts.part1.rar"))
+        await #expect(throws: ArchiveError.partMissing("Parts.part1.rar")) {
+            try await Archive(url: scratch.url.appendingPathComponent("Parts.part3.rar")).test()
+        }
+        try FileManager.default.copyItem(at: testArchives.appendingPathComponent("OldStyle.rar"), to: scratch.url.appendingPathComponent("OldStyle.rar"))
+        await #expect(throws: ArchiveError.partMissing("OldStyle.r00")) {
+            try await Archive(url: scratch.url.appendingPathComponent("OldStyle.rar")).list()
         }
     }
 }
@@ -890,39 +868,184 @@ extension Scratch {
     }
 }
 
-// MARK: Without RARLAB's tools
+// MARK: Reading RAR
 
-@Suite struct MissingTools {
-    private func error(_ name: String, password: String? = nil, _ work: (Archive) async throws -> Void) async -> ArchiveError? {
-        await RarTools.$folders.withValue([]) {
-            do { try await work(Archive(url: testArchives.appendingPathComponent(name), password: password)); return nil }
-            catch { return error as? ArchiveError }
+@Suite struct ReadingRar {
+    private static let date = Date(timeIntervalSince1970: 1_276_597_800)
+
+    /// Today's `rar` only makes RAR 5 archives, so this puts together an old one. Nothing in it is compressed.
+    private struct Rar4 {
+        private var data = Data("Rar!\u{1A}\u{07}\0".utf8)
+
+        init() { data += Self.block(0x73, flags: 0, Data(count: 6)) }
+
+        /// `mode` is a Unix mode, or Windows attributes if `isWindows` is set.
+        mutating func add(_ name: String, _ text: String = "", mode: Int = 0o100644, isWindows: Bool = false, checksum: UInt32? = nil) {
+            let contents = Data(text.utf8), isFolder = isWindows ? mode & 0x10 != 0 : mode & 0o170000 == 0o040000
+            var fields = Self.bytes(contents.count, 4) + Self.bytes(contents.count, 4) + Self.bytes(isWindows ? 2 : 3, 1)
+            fields += Self.bytes(Int(checksum ?? Self.crc(contents)), 4)
+            var time = tm(), seconds = time_t(ReadingRar.date.timeIntervalSince1970)
+            localtime_r(&seconds, &time)
+            let day = (time.tm_year - 80) << 9 | (time.tm_mon + 1) << 5 | time.tm_mday
+            fields += Self.bytes(Int(time.tm_hour << 11 | time.tm_min << 5 | time.tm_sec / 2), 2) + Self.bytes(Int(day), 2)
+            fields += Self.bytes(29, 1) + Self.bytes(0x30, 1) + Self.bytes(name.utf8.count, 2) + Self.bytes(mode, 4)
+            data += Self.block(0x74, flags: 0x8000 | (isFolder ? 0xE0 : 0) | 0x200, fields + Data(name.utf8)) + contents
+        }
+
+        func write(to url: URL) throws { try (data + Self.block(0x7B, flags: 0x4000, Data())).write(to: url) }
+
+        private static func bytes(_ value: Int, _ count: Int) -> Data { Data((0..<count).map { UInt8(value >> (8 * $0) & 0xFF) }) }
+        private static func crc(_ data: Data) -> UInt32 {
+            ~data.reduce(~UInt32(0)) { crc, byte in (0..<8).reduce(crc ^ UInt32(byte)) { value, _ in value >> 1 ^ (value & 1 == 0 ? 0 : 0xEDB8_8320) } }
+        }
+        private static func block(_ type: Int, flags: Int, _ body: Data) -> Data {
+            let header = bytes(type, 1) + bytes(flags, 2) + bytes(7 + body.count, 2) + body
+            return bytes(Int(crc(header) & 0xFFFF), 2) + header
         }
     }
 
-    @Test(arguments: ["Parts.part1.rar", "Parts.part3.rar", "OldStyle.rar", "OldStyle.r01", "PasswordHiddenNames.rar"])
-    func saysWhatIsMissingWhenOpening(name: String) async {
-        #expect(await error(name) { _ = try await $0.list() } == .rarMissing)
+    @Test func oldFormat() async throws {
+        let scratch = try Scratch()
+        let url = scratch.url.appendingPathComponent("old.rar")
+        var rar = Rar4()
+        rar.add("trip", mode: 0o040755)
+        rar.add("trip/blå bær.txt", "blåbær")
+        rar.add("trip/run.sh", "#!/bin/sh\n", mode: 0o100755)
+        rar.add("trip/link", "run.sh", mode: 0o120777)
+        rar.add("trip\\windows.txt", "from Windows", mode: 0x20, isWindows: true)
+        try rar.write(to: url)
+        let archive = Archive(url: url), listing = try await archive.list()
+        #expect(listing.formatName == "RAR 4" && listing.traits.isEmpty && listing.editFormat == .rar)
+        #expect(listing.entries.map(\.path) == ["trip", "trip/blå bær.txt", "trip/run.sh", "trip/link", "trip/windows.txt"])
+        #expect(listing.entries.map(\.kind) == [.folder, .file, .file, .symlink, .file])
+        #expect(listing.entries.allSatisfy { $0.modified == Self.date })
+        try await archive.test()
+        let out = try scratch.folder("out")
+        #expect(try await archive.extract(listing: listing, to: out).skippedUnsafe.isEmpty)
+        #expect(try text(out.appendingPathComponent("trip/blå bær.txt")) == "blåbær")
+        #expect(try text(out.appendingPathComponent("trip/windows.txt")) == "from Windows")
+        #expect(FileManager.default.isExecutableFile(atPath: out.appendingPathComponent("trip/run.sh").path))
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: out.appendingPathComponent("trip/link").path) == "run.sh")
+        #expect(try scratch.names(out.appendingPathComponent("trip")).count == 4, "nothing is left over from reading the link")
     }
 
-    @Test(arguments: [nil, "macrar"])
-    func healthyArchiveIsNotCalledDamaged(password: String?) async throws {
+    @Test func hostileEntriesStayInside() async throws {
         let scratch = try Scratch()
-        #expect(await error("Password.rar", password: password) { _ = try await $0.list() } == nil)
-        #expect(await error("Password.rar", password: password) { try await $0.test() } == .rarMissing)
-        #expect(await error("Password.rar", password: password) {
-            _ = try await $0.extract(listing: try await $0.list(), to: scratch.url)
-        } == .rarMissing)
-        #expect(try scratch.names(scratch.url).isEmpty)
-        #expect(await error("NeedsRepair.rar") { _ = try await $0.repair() } == .rarMissing)
+        let url = scratch.url.appendingPathComponent("hostile.rar")
+        var rar = Rar4()
+        for name in ["../evil.txt", "/evil.txt", "a/../../evil.txt"] { rar.add(name, "evil") }
+        for (name, target) in [("up", "../../outside"), ("root", "/etc/hosts"), ("door", "..")] { rar.add(name, target, mode: 0o120777) }
+        rar.add("door/through.txt", "evil")
+        rar.add("fine.txt", "fine")
+        try rar.write(to: url)
+        let out = try scratch.folder("deep/out")
+        let archive = Archive(url: url)
+        let report = try await archive.extract(listing: try await archive.list(), to: out, folderPolicy: .never)
+        #expect(report.skippedUnsafe == ["../evil.txt", "/evil.txt", "a/../../evil.txt", "up", "root", "door"])
+        #expect(try scratch.names(out) == ["door", "fine.txt"])
+        #expect(try scratch.names(scratch.url.appendingPathComponent("deep")) == ["out"])
+        #expect(try scratch.names(scratch.url) == ["deep", "hostile.rar"])
     }
 
-    @Test func otherFormatsKeepTheirOwnErrors() async throws {
+    @Test func damageIsFoundAndNothingIsLeftBehind() async throws {
         let scratch = try Scratch()
-        try scratch.file("broken.zip", "not a zip")
-        await RarTools.$folders.withValue([]) {
-            do { _ = try await Archive(url: scratch.url.appendingPathComponent("broken.zip")).list(); Issue.record("opened") }
-            catch { #expect(error as? ArchiveError != .rarMissing) }
+        let url = scratch.url.appendingPathComponent("bad.rar")
+        var rar = Rar4()
+        rar.add("good.txt", "good")
+        rar.add("bad.txt", "bad", checksum: 1)
+        try rar.write(to: url)
+        let archive = Archive(url: url), listing = try await archive.list(), out = try scratch.folder("out")
+        await #expect(throws: ArchiveError.damaged("“bad.txt” doesn’t match its checksum.")) { try await archive.test() }
+        await #expect(throws: ArchiveError.self) { try await archive.extract(listing: listing, to: out) }
+        #expect(try scratch.names(out).isEmpty)
+        _ = try await archive.extract(["good.txt"], listing: listing, to: out)
+        #expect(try scratch.names(out) == ["good.txt"])
+        // A sound archive that stops too soon, down to nothing but its first few bytes.
+        let whole = try Data(contentsOf: testArchives.appendingPathComponent("Password.rar"))
+        for length in [7, 8, 20, 25, 60, 300, 5000, whole.count / 2, whole.count - 1] {
+            try whole.prefix(length).write(to: url)
+            await #expect(throws: ArchiveError.self, "\(length) bytes") { try await Archive(url: url, password: "macrar").test() }
+        }
+    }
+
+    /// Links.rar stores one file for real. The others are copies of it, or hard links to it.
+    @Test(arguments: ["copy.bin", "hard link.bin", "original.bin"])
+    func filesThatStandForOthers(name: String) async throws {
+        let scratch = try Scratch()
+        let archive = Archive(url: testArchives.appendingPathComponent("Links.rar")), listing = try await archive.list()
+        #expect(listing.entries.filter { ($0.packedSize ?? 0) > 1000 }.count == 1)
+        let one = try scratch.folder("one"), all = try scratch.folder("all")
+        let report = try await archive.extract(["Links/" + name], listing: listing, to: one)
+        #expect(report.skippedUnsafe.isEmpty)
+        #expect(try scratch.names(one) == [name])
+        _ = try await archive.extract(listing: listing, to: all)
+        let expected = try Data(contentsOf: all.appendingPathComponent("Links/original.bin"))
+        #expect(expected.count == 20_000)
+        #expect(try Data(contentsOf: one.appendingPathComponent(name)) == expected)
+        #expect(try Data(contentsOf: all.appendingPathComponent("Links/" + name)) == expected)
+        func file(_ name: String) throws -> Int? {
+            try FileManager.default.attributesOfItem(atPath: all.appendingPathComponent("Links/" + name).path)[.systemFileNumber] as? Int
+        }
+        #expect(try file("hard link.bin") == file("original.bin") && file("copy.bin") != file("original.bin"))
+    }
+
+    /// UnRAR has one error state for the whole program, which mustn't leak from one archive to another.
+    @Test func archivesDoNotDisturbEachOther() async throws {
+        await withTaskGroup(of: Void.self) { group in
+            for round in 0..<60 {
+                group.addTask {
+                    let (name, password): (String, String?) = [("Parts.part1.rar", nil), ("NeedsRepair.rar", nil), ("PasswordHiddenNames.rar", "wrong"),
+                                                               ("Password.rar", "macrar"), ("Password.rar", nil), ("OldStyle.rar", nil)][round % 6]
+                    var problem: ArchiveError?
+                    do { try await Archive(url: testArchives.appendingPathComponent(name), password: password).test() } catch { problem = error as? ArchiveError }
+                    switch round % 6 {
+                    case 1: #expect({ if case .damaged = problem { true } else { false } }(), "\(String(describing: problem))")
+                    case 2: #expect(problem == .wrongPassword)
+                    case 4: #expect(problem == .passwordRequired)
+                    default: #expect(problem == nil, "\(name)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func canBeCancelled() async throws {
+        let scratch = try Scratch(), out = try scratch.folder("out")
+        let archive = Archive(url: testArchives.appendingPathComponent("Parts.part1.rar")), listing = try await archive.list()
+        let task = Task { try await archive.extract(listing: listing, to: out) { _ in withUnsafeCurrentTask { $0?.cancel() } } }
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(try scratch.names(out).isEmpty)
+    }
+
+    @Test(arguments: [["Parts.part1.rar", "Parts.part2.rar", "Parts.part3.rar"], ["OldStyle.rar", "OldStyle.r00", "OldStyle.r01"],
+                      ["Parts.7z.001", "Parts.7z.002", "Parts.7z.003"], ["Plain.7z"]])
+    func sizeCountsEveryPart(names: [String]) async throws {
+        let size = try names.reduce(Int64(0)) { try $0 + Int64(Data(contentsOf: testArchives.appendingPathComponent($1)).count) }
+        #expect(try await Archive(url: testArchives.appendingPathComponent(names[0])).list().sizeOnDisk == size)
+    }
+
+    @Test func readsTheComment() async throws {
+        #expect(try await Archive(url: testArchives.appendingPathComponent("Links.rar")).list().comment == "Three names,\none file. Blåbær!")
+    }
+}
+
+/// Opening never needs RARLAB's `rar`. The rest says so if it isn't there.
+@Suite struct MissingTools {
+    @Test func onlyMakingAndMendingNeedRar() async throws {
+        let scratch = try Scratch()
+        let copy = scratch.url.appendingPathComponent("Password.rar")
+        try FileManager.default.copyItem(at: testArchives.appendingPathComponent("Password.rar"), to: copy)
+        let archive = Archive(url: copy, password: "macrar"), file = try scratch.file("new.txt", "new")
+        try await RarTools.$folders.withValue([]) {
+            let listing = try await archive.list()
+            try await archive.test()
+            #expect(try await archive.extract(listing: listing, to: try scratch.folder("out")).placed.count == 1)
+            await #expect(throws: ArchiveError.rarMissing) { _ = try await archive.repair() }
+            await #expect(throws: ArchiveError.rarMissing) { try await archive.add([file], listing: listing) }
+            await #expect(throws: ArchiveError.rarMissing) { try await archive.delete(["Holiday/notes.txt"], listing: listing) }
+            await #expect(throws: ArchiveError.rarMissing) {
+                try await Archive.create(CreateRequest(sources: [file], destination: scratch.url.appendingPathComponent("new.rar"), format: .rar))
+            }
         }
     }
 
@@ -933,17 +1056,32 @@ extension Scratch {
         Quarantine.apply(Data("0081;0;Test;".utf8), toTree: tool)
         await RarTools.$folders.withValue([scratch.url.path]) {
             await #expect(throws: ArchiveError.rarBlocked(path: tool.path)) {
-                _ = try await Archive(url: testArchives.appendingPathComponent("Parts.part1.rar")).list()
+                _ = try await Archive(url: testArchives.appendingPathComponent("NeedsRepair.rar")).repair()
             }
         }
     }
+}
 
-    @Test(.enabled(if: unrarIsReady)) func openArchiveNoticesNewTools() async throws {
-        let archive = Archive(url: testArchives.appendingPathComponent("Parts.part1.rar"))
-        await RarTools.$folders.withValue([]) {
-            await #expect(throws: ArchiveError.rarMissing) { _ = try await archive.list() }
+@Suite struct NoAccess {
+    /// Being kept out isn't damage, and MacRAR shouldn't say it is.
+    @Test(arguments: ["Password.rar", "Plain.7z", "Plain.tar.zst", "Parts.part1.rar", "Parts.7z.001"], [false, true])
+    func isNotCalledDamage(name: String, laterPart: Bool) async throws {
+        let scratch = try Scratch()
+        let later = ["Parts.part1.rar": ["Parts.part2.rar", "Parts.part3.rar"], "Parts.7z.001": ["Parts.7z.002", "Parts.7z.003"]][name] ?? []
+        if laterPart, later.isEmpty { return }
+        for part in [name] + later { try FileManager.default.copyItem(at: testArchives.appendingPathComponent(part), to: scratch.url.appendingPathComponent(part)) }
+        let locked = laterPart ? later[0] : name
+        chmod(scratch.url.appendingPathComponent(locked).path, 0)
+        let archive = Archive(url: scratch.url.appendingPathComponent(name))
+        await #expect(throws: ArchiveError.notAllowed(locked)) { try await archive.list() }
+        await #expect(throws: ArchiveError.notAllowed(locked)) { try await archive.test() }
+    }
+
+    @Test func missingFileIsNotCalledDamaged() async throws {
+        let scratch = try Scratch()
+        await #expect { try await Archive(url: scratch.url.appendingPathComponent("gone.rar")).list() } throws: {
+            if case ArchiveError.failed = $0 { true } else { false }
         }
-        #expect(try await archive.list().entries.count == 7)
     }
 }
 
@@ -1001,7 +1139,7 @@ extension Scratch {
         try await expectReadOnly(try make(zip, in: scratch), scratch, files: files)
     }
 
-    @Test(.enabled(if: unrarIsReady)) func rar() async throws {
+    @Test func rar() async throws {
         let scratch = try Scratch()
         try await expectReadOnly(try make(testArchives.appendingPathComponent("Password.rar"), in: scratch, decoys: false),
                                  scratch, files: 5, password: "macrar")

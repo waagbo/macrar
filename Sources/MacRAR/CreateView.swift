@@ -26,7 +26,7 @@ final class CreateModel {
 
     var rarProblem: ArchiveError? {
         guard format == .rar else { return nil }
-        switch RarStatus.shared.creator {
+        switch RarStatus.shared.tool {
         case .ready: return nil
         case .needsApproval(let url): return .rarBlocked(path: url.path)
         case .missing: return .rarMissing

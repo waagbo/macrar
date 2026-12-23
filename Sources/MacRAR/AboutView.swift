@@ -30,7 +30,8 @@ struct AboutView: View {
                 }
                 section("Credits") {
                     Text("7z support is built from the [7-Zip](https://7-zip.org) source by Igor Pavlov (GNU LGPL).")
-                    Text("RAR support uses the rar and unrar tools by [RARLAB](https://www.rarlab.com), installed separately.")
+                    Text("RAR archives are opened with the [UnRAR](https://www.rarlab.com/rar_add.htm) source by Alexander Roshal (UnRAR licence).")
+                    Text("They are created with the rar tool by [RARLAB](https://www.rarlab.com), installed separately.")
                 }
                 Text("Not affiliated with 7-Zip, RARLAB or win.rar GmbH.").foregroundStyle(.secondary)
             }

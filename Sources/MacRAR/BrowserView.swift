@@ -40,7 +40,7 @@ struct BrowserView: View {
             case .unpackArchives(let urls):
                 ExtractSheet(archives: Archive.distinct(urls), close: { model.sheet = nil }) { Jobs.unpack(Archive.distinct(urls), options: $0) }
             case .unpackEntries(let open, let paths):
-                ExtractSheet(archives: [open.url], items: paths.map { countText($0.count) } ?? "everything", close: { model.sheet = nil }) {
+                ExtractSheet(archives: [open.url], items: paths.map { countText($0.count) } ?? "archive…", close: { model.sheet = nil }) {
                     Jobs.unpack(paths, of: open, options: $0)
                 }
             case .convert(let urls): ConvertSheet(urls: urls) { model.showsActivity = true }
@@ -240,13 +240,12 @@ private struct ArchiveSummary: View {
     let listing: ArchiveListing
 
     var body: some View {
-        let onDisk = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
         VStack(alignment: .leading, spacing: 12) {
             Text(url.lastPathComponent).font(.headline).lineLimit(2).truncationMode(.middle)
-            if listing.totalSize > 0 { CargoGauge(packed: onDisk, unpacked: listing.totalSize) }
+            if listing.totalSize > 0 { CargoGauge(packed: listing.sizeOnDisk, unpacked: listing.totalSize) }
             Facts(rows: [
                 ("Format", listing.formatName), ("Files", listing.fileCount.formatted()),
-                ("Extracted", byteText(listing.totalSize)), ("On disk", byteText(onDisk)),
+                ("Extracted", byteText(listing.totalSize)), ("On disk", byteText(listing.sizeOnDisk)),
                 ("Encrypted", listing.isEncrypted ? "Yes" : "No"), ("Can be changed", listing.editFormat == nil ? "No" : "Yes"),
             ] + (listing.traits.isEmpty ? [] : [("Features", listing.traits.joined(separator: ", "))]))
             if let comment = listing.comment {

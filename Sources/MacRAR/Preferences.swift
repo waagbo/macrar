@@ -29,7 +29,9 @@ enum Preferences {
 
     private static var store: UserDefaults { .standard }
 
-    static func registerDefaults() { store.register(defaults: [Key.reveal: true, Key.level: CompressionLevel.normal.rawValue]) }
+    static func registerDefaults() {
+        store.register(defaults: [Key.reveal: true, Key.hidden: true, Key.level: CompressionLevel.normal.rawValue])
+    }
 
     static var conflicts: ConflictPolicy { store.string(forKey: Key.conflicts).flatMap(ConflictPolicy.init) ?? .keepBoth }
     static var folders: FolderPolicy { store.string(forKey: Key.folders).flatMap(FolderPolicy.init) ?? .whenNeeded }
@@ -79,7 +81,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.Key.trash) private var trashes = false
     @AppStorage(Preferences.Key.format) private var format = ArchiveFormat.zip
     @AppStorage(Preferences.Key.level) private var level = CompressionLevel.normal
-    @AppStorage(Preferences.Key.hidden) private var showsHidden = false
+    @AppStorage(Preferences.Key.hidden) private var showsHidden = true
     @State private var finderMenuIsOn = false
     let installRar: () -> Void
 
@@ -87,25 +89,33 @@ struct SettingsView: View {
         Form {
             Section("Extracting") {
                 Picker("Put files", selection: $destination) { ForEach(DestinationChoice.allCases) { Text($0.title).tag($0) } }
-                Picker("If a name is taken", selection: $conflicts) { ForEach(ConflictPolicy.allCases) { Text($0.title).tag($0) } }
+                Picker("Duplicate file names", selection: $conflicts) { ForEach(ConflictPolicy.allCases) { Text($0.title).tag($0) } }
                 Picker("Make a folder for each archive", selection: $folders) { ForEach(FolderPolicy.allCases) { Text($0.title).tag($0) } }
-                Toggle("Show the files in Finder afterwards", isOn: $reveals)
-                Toggle("Move the archive to the Trash afterwards", isOn: $trashes)
+                Toggle("Show the files in *Finder* after extraction", isOn: $reveals)
+                Toggle("Move the archive to the *Trash* after extraction", isOn: $trashes)
             }
             Section("Packing") {
-                Picker("Usual format", selection: $format) { ForEach(ArchiveFormat.allCases) { Text($0.title).tag($0) } }
-                Picker("Usual compression", selection: $level) { ForEach(CompressionLevel.allCases) { Text($0.title).tag($0) } }
+                Picker("Default format", selection: $format) { ForEach(ArchiveFormat.allCases) { Text($0.title).tag($0) } }
+                Picker("Default compression", selection: $level) { ForEach(CompressionLevel.allCases) { Text($0.title).tag($0) } }
             }
             Section("Browser") { Toggle("Show hidden files", isOn: $showsHidden) }
             Section {
-                toolRow("unrar", "Opens RAR archives", RarStatus.shared.reader)
-                toolRow("rar", "Creates and changes RAR archives", RarStatus.shared.creator)
+                LabeledContent {
+                    switch RarStatus.shared.tool {
+                    case .ready: Label("Ready", systemImage: "checkmark.circle")
+                    case .needsApproval: Label("Blocked by macOS", systemImage: "hand.raised")
+                    case .missing: Label("Not installed", systemImage: "xmark.circle").foregroundStyle(.secondary)
+                    }
+                } label: {
+                    Text("rar").monospaced()
+                    Text("Creates, changes and repairs RAR archives")
+                }
                 HStack {
                     Button("Check Again") { Task { await RarStatus.shared.confirm() } }
-                    Button(RarStatus.shared.creator == .missing ? "Install…" : "Get Newest Version…", action: installRar)
+                    Button(RarStatus.shared.tool == .missing ? "Install…" : "Get Newest Version…", action: installRar)
                 }
-            } header: { Text("RAR tools") } footer: {
-                Text("These come from RARLAB and have their own licence. MacRAR runs them but doesn’t include them.")
+            } header: { Text("RAR tool") } footer: {
+                Text("The *rar* binary is shareware and licensed directly from *RARLAB*, and must therefore be installed separately.")
                     .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
             }
             Section {
@@ -114,7 +124,7 @@ struct SettingsView: View {
                     Button(finderMenuIsOn ? "Change…" : "Turn On…") { FIFinderSyncController.showExtensionManagementInterface() }
                 }
             } header: { Text("Finder") } footer: {
-                Text("System Settings lists MacRAR under Login Items & Extensions, in the Finder group.")
+                Text("*System Settings* lists *MacRAR* under *Login Items & Extensions*, in the *Finder* group.")
                     .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
             }
         }
@@ -124,18 +134,5 @@ struct SettingsView: View {
             Task { finderMenuIsOn = await FinderMenu.isOn() }
         }
         .task { finderMenuIsOn = await FinderMenu.isOn() }
-    }
-
-    private func toolRow(_ name: String, _ purpose: String, _ status: RarTools.Status) -> some View {
-        LabeledContent {
-            switch status {
-            case .ready: Label("Ready", systemImage: "checkmark.circle")
-            case .needsApproval: Label("Blocked by macOS", systemImage: "hand.raised")
-            case .missing: Label("Not installed", systemImage: "xmark.circle").foregroundStyle(.secondary)
-            }
-        } label: {
-            Text(name).monospaced()
-            Text(purpose)
-        }
     }
 }

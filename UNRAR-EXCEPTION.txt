@@ -1,0 +1,30 @@
+MacRAR: additional permission under GNU GPL version 3 section 7
+
+Copyright 2026 Vidar Waagbø
+
+MacRAR is free software under the GNU General Public License, either version 3
+of the License, or (at your option) any later version. See LICENSE. In addition:
+
+If you modify MacRAR, or any covered work, by linking or combining it with the
+UnRAR source code by Alexander Roshal (or a modified version of it), containing
+parts covered by the terms of the UnRAR licence, the licensors of MacRAR grant
+you additional permission to convey the resulting work. Corresponding Source for
+a non-source form of such a combination shall include the source code for the
+parts of UnRAR used as well as that of the covered work.
+
+This permission changes nothing about the UnRAR licence, which still applies to
+the UnRAR code itself. The whole of it is in Sources/UnRAR/unrar/license.txt.
+Its paragraph 2 says:
+
+      UnRAR source code may be used in any software to handle
+      RAR archives without limitations free of charge, but cannot be
+      used to develop RAR (WinRAR) compatible archiver and to
+      re-create RAR compression algorithm, which is proprietary.
+      Distribution of modified UnRAR source code in separate form
+      or as a part of other software is permitted, provided that
+      full text of this paragraph, starting from "UnRAR source code"
+      words, is included in license, or in documentation if license
+      is not available, and in source code comments of resulting package.
+
+MacRAR uses that code only to open RAR archives. It creates and changes them by
+running RARLAB's own rar program, which isn't part of MacRAR.

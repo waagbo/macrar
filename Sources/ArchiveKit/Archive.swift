@@ -27,12 +27,22 @@ struct Staging {
 public struct Archive: Sendable {
     public let url: URL
     public var password: String?
-    private enum Engine { case rarTools, sevenZip, libarchive }
-    /// Looked up each time, because the tools may be installed while the archive is open.
-    private var engine: Engine {
-        // Without RARLAB's tools, libarchive can still read most unencrypted RARs.
-        SevenZipBackend.isSevenZip(url) ? .sevenZip
-            : RarBackend.isRar(url) && RarTools.canRead ? .rarTools : .libarchive
+    private enum Engine { case unrar, sevenZip, libarchive }
+    /// What reads this archive.
+    private func engine() throws -> Engine {
+        try Self.checkAccess(to: url)
+        if UnRARBackend.isRar(url) { return .unrar }
+        guard SevenZipBackend.isSevenZip(url) else { return .libarchive }
+        try SevenZipBackend.volumes(of: url).forEach(Self.checkAccess)
+        return .sevenZip
+    }
+
+    /// Throws if MacRAR can't open the file, which the engines would report as damage.
+    private static func checkAccess(to file: URL) throws {
+        let descriptor = open(file.path, O_RDONLY)
+        if descriptor >= 0 { close(descriptor); return }
+        if errno == EACCES || errno == EPERM { throw ArchiveError.notAllowed(file.lastPathComponent) }
+        throw ArchiveError.failed("“\(file.lastPathComponent)” can’t be opened: \(String(cString: strerror(errno))).")
     }
 
     /// `url` can be any part of a split archive.
@@ -43,7 +53,7 @@ public struct Archive: Sendable {
 
     /// A quick guess from the name, or from the contents for RAR and self-extracting archives.
     public static func looksLikeArchive(_ url: URL) -> Bool {
-        hasArchiveName(url) || RarBackend.isRar(url) || SelfExtractor.kind(of: url) != nil
+        hasArchiveName(url) || UnRARBackend.isRar(url) || SelfExtractor.kind(of: url) != nil
     }
 
     public static func hasArchiveName(_ url: URL) -> Bool { ArchiveName.isArchive(url.lastPathComponent) }
@@ -55,19 +65,33 @@ public struct Archive: Sendable {
     }
 
     public func list() async throws -> ArchiveListing {
-        switch engine {
-        case .rarTools: try await RarBackend.list(url, password: password)
+        var listing = switch try engine() {
+        case .unrar: try await UnRARBackend.list(url, password: password)
         case .sevenZip: try await SevenZipBackend.list(url, password: password)
-        case .libarchive: try await withoutTools { try LibArchiveBackend.list(url, password: password) }
+        case .libarchive: try await background { try LibArchiveBackend.list(url, password: password) }
         }
+        let files = listing.traits.contains("volume") ? parts() : [url]
+        listing.sizeOnDisk = files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+        return listing
+    }
+
+    /// The files that make up a split archive, in no particular order.
+    private func parts() -> [URL] {
+        let name = url.lastPathComponent, stem = ArchiveName.base(name).lowercased(), first = ArchiveName.firstVolume(name)
+        let siblings = try? FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: [.fileSizeKey])
+        let parts = siblings?.filter {
+            $0.lastPathComponent.lowercased().hasPrefix(stem)
+                && ArchiveName.firstVolume($0.lastPathComponent).caseInsensitiveCompare(first) == .orderedSame
+        } ?? []
+        return parts.isEmpty ? [url] : parts
     }
 
     /// Reads everything and checks it against the stored checksums.
     public func test(progress: @escaping ProgressHandler = { _ in }) async throws {
-        switch engine {
-        case .rarTools: try await RarBackend.test(url, password: password, progress: progress)
+        switch try engine() {
+        case .unrar: try await UnRARBackend.test(url, password: password, progress: progress)
         case .sevenZip: try await SevenZipBackend.test(url, password: password, progress: progress)
-        case .libarchive: try await withoutTools { try LibArchiveBackend.test(url, password: password, progress: progress) }
+        case .libarchive: try await background { try LibArchiveBackend.test(url, password: password, progress: progress) }
         }
     }
 
@@ -76,6 +100,7 @@ public struct Archive: Sendable {
     public func extract(_ selection: [String]? = nil, listing: ArchiveListing, to folder: URL,
                         conflicts: ConflictPolicy = .keepBoth, folderPolicy: FolderPolicy = .whenNeeded,
                         progress: @escaping ProgressHandler = { _ in }) async throws -> ExtractReport {
+        let engine = try engine()
         let staging = try Staging(near: folder)
         defer { staging.remove() }
         let wanted = selection.map { Self.expand($0, in: listing) }
@@ -84,13 +109,14 @@ public struct Archive: Sendable {
         }
         var report = ExtractReport()
         switch engine {
-        case .rarTools:
-            try await RarBackend.extract(url, password: password, only: wanted, into: staging.url, progress: progress)
+        case .unrar:
+            report.skippedUnsafe = try await UnRARBackend.extract(url, password: password, only: wanted,
+                                                                  into: staging.url, progress: progress)
         case .sevenZip:
             report.skippedUnsafe = try await SevenZipBackend.extract(url, password: password, only: wanted,
                                                                      into: staging.url, progress: progress)
         case .libarchive:
-            report.skippedUnsafe = try await withoutTools {
+            report.skippedUnsafe = try await background {
                 try LibArchiveBackend.extract(url, password: password, only: wanted, into: staging.url,
                                               totalSize: size, progress: progress)
             }
@@ -124,19 +150,6 @@ public struct Archive: Sendable {
             }
         }
         return report
-    }
-
-    /// Reads with libarchive. It calls a healthy RAR damaged if it has a password, and lists only the
-    /// first of several parts, so for those this says that RARLAB's tool is what's needed.
-    private func withoutTools<T: Sendable>(_ read: @escaping @Sendable () throws -> T) async throws -> T {
-        guard RarBackend.isRar(url) else { return try await background(read) }
-        guard !ArchivePath.isSplitRar(url) else { throw RarTools.readProblem }
-        do { return try await background(read) } catch let error as ArchiveError {
-            switch error {
-            case .damaged, .unsupported: throw RarTools.readProblem
-            default: throw error
-            }
-        }
     }
 
     /// Adds files or folders inside `folder`, a path in the archive. Same-named files are replaced.
@@ -343,7 +356,7 @@ public struct Archive: Sendable {
 }
 
 /// Runs blocking work off the main thread and passes cancellation on to it.
-private func background<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+func background<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
     let task = Task.detached(priority: .userInitiated) { try work() }
     return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
 }

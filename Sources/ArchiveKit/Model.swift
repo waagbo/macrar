@@ -36,6 +36,8 @@ public struct ArchiveListing: Sendable {
     public var comment: String?
     /// The format this archive can be saved back as, or nil if it is read-only.
     public var editFormat: ArchiveFormat?
+    /// The size of the archive file, or of all the parts together if it's split.
+    public var sizeOnDisk: Int64 = 0
 
     public var isEncrypted: Bool { entries.contains(where: \.isEncrypted) }
     public var totalSize: Int64 { entries.reduce(0) { $0 + ($1.size ?? 0) } }
@@ -130,6 +132,8 @@ public enum ArchiveError: LocalizedError, Equatable {
     case locked
     case damaged(String)
     case partMissing(String)
+    /// The file is there, but macOS won't let MacRAR read it.
+    case notAllowed(String)
     case unsupported(String)
     case failed(String)
 
@@ -142,6 +146,7 @@ public enum ArchiveError: LocalizedError, Equatable {
         case .locked: "This archive is locked, so it can’t be changed."
         case .damaged(let detail): "The archive is damaged. \(detail)"
         case .partMissing(let name): "A part of this archive is missing: \(name)."
+        case .notAllowed(let name): "MacRAR isn’t allowed to read “\(name)”."
         case .unsupported(let detail): detail
         case .failed(let detail): detail
         }
@@ -150,9 +155,11 @@ public enum ArchiveError: LocalizedError, Equatable {
     public var recoverySuggestion: String? {
         switch self {
         case .rarMissing:
-            "MacRAR needs it to create, change and repair RAR archives, and to open those with a password or in several parts."
+            "MacRAR opens RAR archives by itself, but needs it to create, change and repair them."
         case .rarBlocked(let path):
-            "MacRAR needs it for this archive. If you trust \(path), allow it in System Settings › Privacy & Security, then try again."
+            "MacRAR needs it to create, change and repair RAR archives. If you trust \(path), allow it in System Settings › Privacy & Security, then try again."
+        case .notAllowed:
+            "Look at Sharing & Permissions in the file’s Info window in Finder, and at Files & Folders in System Settings › Privacy & Security."
         case .partMissing: "Put all the parts in the same folder and try again."
         default: nil
         }

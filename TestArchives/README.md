@@ -1,6 +1,6 @@
 # Test archives
 
-Every archive holds the same small `Holiday` folder. The password is always `macrar`.
+Every archive but `Links.rar` holds the same small `Holiday` folder. The password is always `macrar`.
 
 | File | What to try |
 |---|---|
@@ -9,6 +9,7 @@ Every archive holds the same small `Holiday` folder. The password is always `mac
 | `NeedsRepair.rar` | Test reports damage. Repair saves a working copy, using its recovery data. |
 | `Password.rar` | Shows its names, but asks for the password to extract. |
 | `PasswordHiddenNames.rar` | Asks for the password before it shows anything. |
+| `Links.rar` | One file under three names, stored once. It also has a comment. |
 | `Plain.7z` | An ordinary 7z. |
 | `Parts.7z.001` to `.003` | A split 7z. Any part opens it. |
 | `Password.7z`, `PasswordNotSolid.7z` | Show their names, but ask for the password to extract. |

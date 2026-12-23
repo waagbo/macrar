@@ -35,6 +35,15 @@ rar "${common[@]}" -rr10p NeedsRepair.rar Holiday
 # Overwrite part of the middle. The recovery data can put it right.
 printf 'damage%.0s' {1..60} | dd of=NeedsRepair.rar bs=1 seek=120000 conv=notrunc 2> /dev/null
 
+# One file under three names: the second is stored as a copy of the first, the third as a hard link to it.
+mkdir Links
+python3 -I -c 'import random; open("Links/original.bin", "wb").write(random.Random(3).randbytes(20000))'
+cp Links/original.bin Links/copy.bin
+ln Links/original.bin "Links/hard link.bin"
+printf 'Links/original.bin\nLinks/copy.bin\nLinks/hard link.bin\n' > links.lst
+printf 'Three names,\none file. Blåbær!' > comment.txt
+rar a -cfg- -idc -y -ds -oh -oi1:0 -scfl -scfc -zcomment.txt Links.rar @links.lst
+
 z() { "$SEVENZIP" a -bso0 -bsp0 -snl "$@"; }
 z Plain.7z Holiday
 z -v100k Parts.7z Holiday
